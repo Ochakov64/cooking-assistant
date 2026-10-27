@@ -73,3 +73,4 @@
 0.30.905.142 I slot print_timing: id  0 | task 45 |    graphs reused =         12
 0.30.905.145 I slot print_timing: id  0 | task 45 |   graph reallocs =          0    /     0        (same size) / (changed size)
 0.30.905.199 I slot      release: id  0 | task 45 | stop processing: n_tokens = 156, truncated = 0
+0.45.320.457 I srv    operator(): operator(): cleaning up before exit...
