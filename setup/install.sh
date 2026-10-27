@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 LLAMA_TAG=b11913  # pinned so benchmark numbers stay comparable across the project
 
+# Camera: the Qualcomm stack (qtiqmmfsrc) comes from the qcom PPA; Python reads frames through GStreamer appsink.
+# Install only this package: never let apt upgrade qcom-adreno1 or firmware here (the GPU firmware in /lib/firmware/a660_*
+# was restored by hand and an upgrade can break the GPU on next boot).
+dpkg -s gir1.2-gst-plugins-base-1.0 >/dev/null 2>&1 || sudo apt-get install -y --no-install-recommends gir1.2-gst-plugins-base-1.0
+
 if [ ! -x llama.cpp/bin/llama-server ]; then
   curl -fL -o /tmp/llama.tgz "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/llama-$LLAMA_TAG-bin-linux-arm64-snapdragon.tar.gz"
   mkdir -p llama.cpp && tar xzf /tmp/llama.tgz -C llama.cpp --strip-components=1 && rm /tmp/llama.tgz
