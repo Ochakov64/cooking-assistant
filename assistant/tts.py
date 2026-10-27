@@ -1,0 +1,58 @@
+"""Text-to-speech with a Piper voice through sherpa-onnx, played with ALSA's aplay.
+
+usage (benchmark): .venv/bin/python assistant/tts.py MODEL_DIR [--play]
+"""
+import glob
+import subprocess
+import sys
+import time
+import wave
+
+import numpy as np
+import sherpa_onnx
+
+
+def load(model_dir, threads=2):
+    """model_dir is a sherpa-onnx vits-piper folder (normal or int8)."""
+    vits = sherpa_onnx.OfflineTtsVitsModelConfig(
+        model=glob.glob(f"{model_dir}/*.onnx")[0], tokens=f"{model_dir}/tokens.txt",
+        data_dir=f"{model_dir}/espeak-ng-data")
+    return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
+        model=sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=threads)))
+
+
+def synth(tts, text):
+    audio = tts.generate(text)
+    return audio.sample_rate, np.asarray(audio.samples, np.float32)
+
+
+def play(rate, samples, device="default", path="/dev/shm/tts.wav"):
+    """Starts playback without blocking; returns the aplay process."""
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate)
+        w.writeframes((np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes())
+    return subprocess.Popen(["aplay", "-q", "-D", device, path])
+
+
+def speak(tts, sentences, device="default"):
+    """Synthesizes sentence N+1 while sentence N plays, so long answers start talking sooner."""
+    player = None
+    for i, sentence in enumerate(sentences):
+        rate, samples = synth(tts, sentence)
+        if player:
+            player.wait()
+        player = play(rate, samples, device, f"/dev/shm/tts{i % 2}.wav")  # 2 files: never overwrite the one playing
+    if player:
+        player.wait()
+
+
+if __name__ == "__main__":
+    tts = load(sys.argv[1])
+    text = "Add the onions and stir them for about five minutes, until they turn golden."
+    synth(tts, "Warm up.")
+    t0 = time.perf_counter()
+    rate, samples = synth(tts, text)
+    dt = time.perf_counter() - t0
+    print(f"{dt:.2f}s for {len(samples) / rate:.1f}s of speech, RTF {dt / (len(samples) / rate):.3f}")
+    if "--play" in sys.argv:
+        speak(tts, ["Okay, let's start.", text])

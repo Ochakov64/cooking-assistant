@@ -2,3 +2,4 @@ models/
 llama.cpp/
 .venv/
 __pycache__/
+data/vlm_smoke/
