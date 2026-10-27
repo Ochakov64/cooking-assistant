@@ -32,13 +32,19 @@ assert correct("Yes, it is boiling.", ["yes"]) and not correct("Not yet.", ["yes
 assert correct("The onions look golden brown", ["golden brown"])
 
 
-def server_peak_rss_mb(port):
-    """Peak resident memory (VmHWM) of the llama-server on this port, or None."""
-    pids = subprocess.run(["pgrep", "-f", f"llama-server.*--port {port}"], capture_output=True, text=True).stdout.split()
+def server_peak_mem_mb(port):
+    """(peak CPU RSS, peak GPU memory) in MB of the llama-server on this port, or None.
+
+    On the Adreno GPU, model weights and KV cache live in GPU-driver (kgsl) allocations that don't show up in
+    the process RSS, so the GPU peak is read from kgsl's per-process counter.
+    """
+    pids = subprocess.run(["pgrep", "-x", "llama-server"], capture_output=True, text=True).stdout.split()
     for pid in pids:
-        for line in open(f"/proc/{pid}/status"):
-            if line.startswith("VmHWM"):
-                return int(line.split()[1]) / 1024
+        if f"--port\0{port}\0" in open(f"/proc/{pid}/cmdline").read():
+            rss = next(int(l.split()[1]) / 1024 for l in open(f"/proc/{pid}/status") if l.startswith("VmHWM"))
+            kgsl = f"/sys/class/kgsl/kgsl/proc/{pid}/kernel_max"
+            gpu = int(open(kgsl).read()) / 2**20 if os.path.exists(kgsl) else 0
+            return rss, gpu
     return None
 
 
@@ -57,7 +63,7 @@ if __name__ == "__main__":
         hits += ok
         print(f"{'OK ' if ok else 'MISS'} {dt:5.2f}s  prompt {timings.get('prompt_ms', 0) / 1000:.2f}s "
               f"gen {timings.get('predicted_per_second', 0):.1f} tok/s  {item['image']}: {item['question']} -> {answer}")
-    rss = server_peak_rss_mb(vision.VLM_URL.rsplit(":", 1)[1])
+    mem = server_peak_mem_mb(vision.VLM_URL.rsplit(":", 1)[1])
+    mem = f"CPU {mem[0]:.0f}MB + GPU {mem[1]:.0f}MB = {sum(mem):.0f}MB" if mem else "n/a"
     print(f"\nitems={len(items)} accuracy={hits / len(items):.1%} "
-          f"latency p50={statistics.median(latencies):.2f}s max={max(latencies):.2f}s "
-          f"server_peak_RAM={f'{rss:.0f}MB' if rss else 'n/a'}")
+          f"latency p50={statistics.median(latencies):.2f}s max={max(latencies):.2f}s server_peak_mem: {mem}")

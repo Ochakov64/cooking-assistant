@@ -15,6 +15,7 @@ def ask(question, jpeg_bytes, url=VLM_URL, max_tokens=48):
             {"type": "text", "text": question + " Answer in one short sentence."}]}],
         "max_tokens": max_tokens,
         "temperature": 0,
+        "cache_prompt": False,  # every look is a new frame; caching would only flatter repeat-image benchmarks
     }
     request = urllib.request.Request(f"{url}/v1/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
