@@ -17,10 +17,14 @@ sherpa() {  # sherpa <dir> <release-tag> <archive.tar.bz2>; no bzip2 on the boar
 }
 hf() { get "$1/$3" "https://huggingface.co/$2/resolve/main/$3"; }  # hf <dir> <repo> <file>
 
-# Speech (sherpa-onnx): voice activity detection, STT int8 + fp16 baseline, TTS normal + int8
+# Speech (sherpa-onnx): voice activity detection, STT int8 + fp16 + fp32, TTS normal + int8
 get vad/silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
 sherpa stt asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2
 sherpa stt asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16.tar.bz2
+# STT fp32 (Hugging Face only, not in the GitHub release): the input for your own int8 quantization in quantization/
+for f in encoder.onnx encoder.weights decoder.onnx joiner.onnx tokens.txt; do
+  hf stt/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp32 csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2 $f
+done
 sherpa tts tts-models vits-piper-en_US-lessac-medium.tar.bz2
 sherpa tts tts-models vits-piper-en_US-lessac-medium-int8.tar.bz2
 

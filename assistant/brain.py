@@ -1,7 +1,9 @@
-"""The assistant's brain: recipe state, a no-LLM fast path for commands, and a Qwen3 LLM that decides when to look.
+"""The assistant's brain: recipe state, a no-LLM fast path for commands, and a Qwen3 LLM that decides what to do.
 
-A llama.cpp grammar forces every LLM reply to be either
-    LOOK: <one question for the camera>    or    SAY: <what to say out loud>
+A llama.cpp grammar forces every LLM reply to start with one of
+    SAY: <what to tell the cook>
+    RECIPE: <a dish the cook wants to start>   (a dish with no saved recipe gets one written by the LLM and saved)
+    LOOK: <one question for the camera>        (only when the camera is on)
 so the vision model only runs when the LLM asks for it (dynamic inference).
 
 usage (check, then a live run against llama-server on :8080):
@@ -17,8 +19,10 @@ import time
 import urllib.request
 
 LLM_URL = "http://127.0.0.1:8080"
-DECIDE = r'root ::= ("LOOK: " | "SAY: ") [^\n]+'
-SAY_ONLY = r'root ::= "SAY: " [^\n]+'
+RECIPES_PATH = os.path.join(os.path.dirname(__file__), "recipes.json")
+RECIPE_SCHEMA = {"type": "object", "required": ["ingredients", "steps"], "properties": {
+    "ingredients": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 12},
+    "steps": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 8}}}
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 COMMANDS = [
     (re.compile(r"\b(next|done|continue|ready)\b"), "next"),
@@ -26,7 +30,12 @@ COMMANDS = [
     (re.compile(r"\b(repeat|again|what was that)\b"), "repeat"),
     (re.compile(r"\b(ingredients|what do i need)\b"), "ingredients"),
 ]
-RECIPES = json.load(open(os.path.join(os.path.dirname(__file__), "recipes.json")))
+RECIPES = json.load(open(RECIPES_PATH))
+
+
+def grammar(*heads):
+    """llama.cpp grammar: the reply is one line starting with one of the heads, e.g. "SAY: "."""
+    return "root ::= (" + " | ".join(f'"{h}: "' for h in heads) + r") [^\n]+"
 
 
 def sentences(chunks):
@@ -41,24 +50,20 @@ def sentences(chunks):
 
 
 class Brain:
-    def __init__(self, recipes=RECIPES, url=LLM_URL, live=True):
-        self.recipes, self.url, self.live = recipes, url, live  # live=False: no LLM server calls (self-check)
+    def __init__(self, recipes=RECIPES, url=LLM_URL, live=True, camera=True):
+        self.recipes, self.url, self.live, self.camera = recipes, url, live, camera  # live=False: no LLM server calls
+        self.heads = ("LOOK", "SAY", "RECIPE") if camera else ("SAY", "RECIPE")
         self.recipe, self.step, self.history = None, 0, []
 
     def handle(self, text, look, timing):
-        """Yields sentences to speak. look(question) returns what the camera saw; timing collects timestamps."""
+        """Yields sentences to say. look(question) returns what the camera saw; timing collects timestamps."""
         words = text.lower()
-        for recipe in self.recipes:
-            if any(k in words for k in recipe["keywords"]) and (
-                    not self.recipe or re.search(r"\b(make|cook|start|recipe)\b", words)):
-                self.recipe, self.step, self.history = recipe, 0, []
-                timing["fast_path"] = "pick_recipe"
-                if self.live:
-                    self.warm_up()  # runs while the ingredients and step 1 are being read aloud
-                yield f"Great, let's make {recipe['title']}."
-                yield f"You'll need {', '.join(recipe['ingredients'])}."
-                yield self.say_step()
-                return
+        if re.search(r"\b(make|cook|start|recipe)\b", words):
+            for recipe in self.recipes:
+                if any(k in words for k in recipe["keywords"]):
+                    timing["fast_path"] = "pick_recipe"
+                    yield from self.start(recipe)
+                    return
         # a short utterance with a command word is a command; longer ones ("what's next for the sauce?")
         # go to the LLM. Upgrade to an intent classifier only if the fast path misfires in testing.
         if self.recipe and len(words.split()) <= 4:
@@ -68,6 +73,14 @@ class Brain:
                     yield self.command(action)
                     return
         yield from self.ask_llm(text, look, timing)
+
+    def start(self, recipe):
+        self.recipe, self.step, self.history = recipe, 0, []
+        if self.live:
+            self.warm_up()  # runs while the ingredients and step 1 are being read aloud
+        yield f"Great, let's make {recipe['title']}."
+        yield f"You'll need {', '.join(recipe['ingredients'])}."
+        yield self.say_step()
 
     def say_step(self):
         return f"Step {self.step + 1}. {self.recipe['steps'][self.step]}"
@@ -84,23 +97,52 @@ class Brain:
             return f"You need {', '.join(self.recipe['ingredients'])}."
         return self.say_step()
 
+    def find(self, dish):
+        # exact title only (the prompt asks for saved names verbatim); a near-miss name writes a duplicate
+        return next((r for r in self.recipes if r["title"] == dish), None)
+
+    def write_recipe(self, dish):
+        """Has the LLM write a recipe as schema-constrained JSON and saves it to recipes.json for next time."""
+        prompt = (f"Write a simple home recipe for {dish}: the ingredients with amounts, then 3 to 8 steps. Each step "
+                  "is one short spoken instruction that says the heat, the time, and how it looks when it is done.")
+        body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 700, "temperature": 0.3,
+                "response_format": {"type": "json_schema", "json_schema": {"schema": RECIPE_SCHEMA}}}
+        with self.post(body) as response:
+            written = json.loads(json.load(response)["choices"][0]["message"]["content"])
+        recipe = {"title": dish, "keywords": [dish], **written, "source": "written by the LLM"}
+        self.recipes.append(recipe)
+        with open(RECIPES_PATH + ".tmp", "w") as f:  # write then rename, so a crash can't truncate the saved recipes
+            json.dump(self.recipes, f, indent=2)
+        os.replace(RECIPES_PATH + ".tmp", RECIPES_PATH)
+        return recipe
+
     def system_prompt(self):
         lines = [
             "You are a hands-free cooking assistant. Your words are read aloud, so answer in one or two short, plain sentences.",
-            "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
-            "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of at most "
-            "8 words. Otherwise reply \"SAY: \" and your answer. After a look you get \"CAMERA: \" with what it saw; "
-            "then reply with SAY. Examples:",
+            "When the cook wants to start cooking a dish, reply \"RECIPE: \" and the dish name (a saved recipe's exact "
+            "name if it is one of them). Otherwise reply \"SAY: \" and your answer.",
+        ]
+        if self.camera:
+            lines.append(
+                "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
+                "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of "
+                "at most 8 words. After a look you get \"CAMERA: \" with what it saw; then reply with SAY.")
+        lines += [
+            "Examples:",
+            "Cook: Let's make chicken curry. -> RECIPE: chicken curry",
             "Cook: How much salt? -> SAY: A small pinch is enough.",
-            "Cook: Is the butter foaming yet? -> LOOK: Is the butter foaming?",
+            "Cook: How do I make the sauce thicker? -> SAY: Let it simmer uncovered for a few more minutes.",
             "Cook: Can I use margarine instead? -> SAY: Yes, margarine works the same way here.",
         ]
+        if self.camera:
+            lines.append("Cook: Is the butter foaming yet? -> LOOK: Is the butter foaming?")
         if self.recipe:
             lines.append(f"The cook is making {self.recipe['title']}. Ingredients: {', '.join(self.recipe['ingredients'])}.")
             lines += [f"Step {i + 1}: {s}" for i, s in enumerate(self.recipe["steps"])]
             lines.append(f"They are on step {self.step + 1}.")  # last, so the cached prompt prefix survives step changes
         else:
-            lines.append("No recipe is chosen yet. You can guide: " + ", ".join(r["title"] for r in self.recipes) + ".")
+            lines.append("No recipe is chosen yet. Saved recipes: " + ", ".join(r["title"] for r in self.recipes)
+                         + ". Any other dish is fine too.")
         return "\n".join(lines)
 
     def post(self, body):
@@ -132,9 +174,19 @@ class Brain:
     def ask_llm(self, text, look, timing):
         messages = [{"role": "system", "content": self.system_prompt()}, *self.history[-6:],
                     {"role": "user", "content": text}]
-        stream, head = self.chat(messages, DECIDE, timing), ""
-        while not head.startswith(("LOOK: ", "SAY: ")):
+        stream, head = self.chat(messages, grammar(*self.heads), timing), ""
+        while not head.startswith(tuple(h + ": " for h in self.heads)):
             head += next(stream)
+        if head.startswith("RECIPE: "):
+            dish = (head + "".join(stream))[len("RECIPE: "):].strip(" .").lower()
+            recipe = self.find(dish)
+            if not recipe:
+                yield f"I don't have a recipe for {dish} yet, so I'm writing one. This takes about a minute."
+                t0 = time.perf_counter()
+                recipe = self.write_recipe(dish)
+                timing["write_recipe_s"] = time.perf_counter() - t0
+            yield from self.start(recipe)
+            return
         if head.startswith("LOOK: "):
             question = (head + "".join(stream))[len("LOOK: "):].strip()
             yield "Let me take a look."  # spoken while the camera + vision model run, so the wait isn't silent
@@ -143,7 +195,7 @@ class Brain:
             timing["look_end"] = time.perf_counter()
             messages += [{"role": "assistant", "content": f"LOOK: {question}"},
                          {"role": "user", "content": f"CAMERA: {seen}"}]
-            stream, head = self.chat(messages, SAY_ONLY, timing), ""
+            stream, head = self.chat(messages, grammar("SAY"), timing), ""
             while not head.startswith("SAY: "):
                 head += next(stream)
         answer = []
@@ -155,16 +207,27 @@ class Brain:
 
 if __name__ == "__main__":
     assert list(sentences(["Stir it. Then ", "wait! Done"])) == ["Stir it.", "Then wait!", "Done"]
+    assert grammar("LOOK", "SAY") == r'root ::= ("LOOK: " | "SAY: ") [^\n]+'
     brain, t = Brain(live=False), {}
-    no_llm = lambda q: (_ for _ in ()).throw(AssertionError("fast path must not look"))
-    assert list(brain.handle("let's make pancakes", no_llm, t))[-1].startswith("Step 1.")
-    assert list(brain.handle("next", no_llm, t)) == [brain.say_step()] and brain.step == 1
-    assert list(brain.handle("go back", no_llm, t)) and brain.step == 0
+    no_camera = lambda q: (_ for _ in ()).throw(AssertionError("must not look"))
+    assert list(brain.handle("let's make pancakes", no_camera, t))[-1].startswith("Step 1.")
+    assert list(brain.handle("next", no_camera, t)) == [brain.say_step()] and brain.step == 1
+    assert list(brain.handle("go back", no_camera, t)) and brain.step == 0
+
+    brain = Brain(live=False, camera=False)  # text-only mode: no LOOK, and the prompt never mentions a camera
+    assert "LOOK" not in brain.system_prompt() + grammar(*brain.heads)
+    brain.chat = lambda messages, grammar, timing: iter(["RECI", "PE: Chicken curry."])
+    brain.write_recipe = lambda dish: {"title": dish, "keywords": [dish], "ingredients": ["chicken"],
+                                       "steps": ["Brown the chicken."]}
+    said = list(brain.handle("I'd love some chicken curry tonight", no_camera, {}))
+    assert said[0].startswith("I don't have a recipe for chicken curry") and said[-1] == "Step 1. Brown the chicken."
+    brain.chat = lambda *a: iter(["RECIPE: pancakes"])  # a saved recipe is reused, not rewritten
+    assert list(brain.handle("hmm, pancakes I think", no_camera, {}))[0] == "Great, let's make pancakes."
     print("brain self-check ok")
 
     if "--live" in sys.argv:
         brain = Brain()
-        list(brain.handle("let's make pancakes", no_llm, {}))
+        list(brain.handle("let's make pancakes", no_camera, {}))
         brain.warming.join()  # stands in for the ~10 s of reading the ingredients and step 1 aloud
         fake_camera = lambda q: "The pan has golden pancakes with bubbles on top and dry edges."
         for text in ["How long should I whisk?", "Is my pancake ready to flip?", "Can I use oat milk instead?",
