@@ -58,3 +58,23 @@ settings as sherpa-onnx's published int8 version.
 
 **Cost:** quantizing took 28 s but peaked at about 6 GB of RAM. The first attempt was killed for running out of memory;
 it finished with a temporary 8 GB swap file.
+
+## Question and answer, end to end (text chat, no camera)
+
+`assistant/chat.py` while cooking scrambled eggs. There were 5 spoken questions (macOS `say` voice, 1.3–2.2 s each), such as
+"Is this the correct way of cooking eggs?" and "Why are my eggs watery?". Speech-to-text used Parakeet int8.
+Times run from the end of the question to the first full sentence of the answer, the point where speech output can
+start. The table gives medians, with the range in brackets.
+
+| Brain | Speech-to-text | First token | First sentence | Whole answer | RAM still free with the brain loaded |
+|---|---|---|---|---|---|
+| Q8_0, CPU | 0.3–0.5 s | 2.6 s | **7.9 s** (7.0–8.6) | 7.9 s | 1.1 GB |
+| Q4_K_M, CPU | 0.5–0.7 s | 2.2 s | **4.8 s** (3.0–5.4) | 5.7 s | 2.8 GB |
+| **Q4_0, CPU** | 0.6–0.8 s | 1.8 s | **4.0 s** (3.9–4.8) | 4.8 s | 3.0 GB |
+| Q4_0, Adreno GPU | 0.3–0.7 s | 1.5 s | **5.1 s** (4.1–5.6) | 5.1 s | 2.2 GB |
+
+- **Voice commands:** "Next step" takes 0.2–0.4 s in total, because it skips the LLM.
+- **GPU:** these questions are short and the system prompt is already cached, so prompt reading matters little.
+  Generation speed decides the time, and on the GPU it is slightly slower than on the CPU.
+- **Not included yet:** voice-activity detection waiting for silence, text-to-speech, and the camera for questions
+  that need it.

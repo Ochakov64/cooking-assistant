@@ -60,7 +60,8 @@ class Brain:
         words = text.lower()
         if re.search(r"\b(make|cook|start|recipe)\b", words):
             for recipe in self.recipes:
-                if any(k in words for k in recipe["keywords"]):
+                # the dish already being cooked is skipped: "how long do I cook the eggs?" is a question, not a restart
+                if recipe is not self.recipe and any(k in words for k in recipe["keywords"]):
                     timing["fast_path"] = "pick_recipe"
                     yield from self.start(recipe)
                     return
@@ -223,6 +224,8 @@ if __name__ == "__main__":
     assert said[0].startswith("I don't have a recipe for chicken curry") and said[-1] == "Step 1. Brown the chicken."
     brain.chat = lambda *a: iter(["RECIPE: pancakes"])  # a saved recipe is reused, not rewritten
     assert list(brain.handle("hmm, pancakes I think", no_camera, {}))[0] == "Great, let's make pancakes."
+    brain.chat = lambda *a: iter(["SAY: About two minutes a side."])  # mid-recipe question: answered, not restarted
+    assert list(brain.handle("how long do I cook the pancakes for?", no_camera, {})) == ["About two minutes a side."]
     print("brain self-check ok")
 
     if "--live" in sys.argv:
