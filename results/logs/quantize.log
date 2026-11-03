@@ -1,0 +1,12 @@
+Qwen3-4B BF16 -> Q8_0 
+  17.49 s, peak RAM 2739904 KB
+Qwen3-4B BF16 -> Q4_K_M 
+  79.05 s, peak RAM 2648280 KB
+Qwen3-4B BF16 -> Q4_0 --pure
+  16.05 s, peak RAM 2550264 KB
+Parakeet fp32 -> int8 (dynamic)
+Command terminated by signal 9
+  80.71 s, peak RAM 6027180 KB
+Parakeet fp32 -> int8 (dynamic)
+  27.78 s, peak RAM 5898576 KB
+done
