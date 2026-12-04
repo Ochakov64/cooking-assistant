@@ -17,7 +17,8 @@ from gi.repository import Gst  # noqa: E402
 # 2 frames per second is plenty for questions about food, and keeps JPEG encoding off the CPU's back.
 PIPELINE = ("{source} ! videorate drop-only=true max-rate=2 ! videoconvert ! jpegenc quality=85 ! "
             "appsink name=sink max-buffers=1 drop=true sync=false")
-CAMERA = "qtiqmmfsrc camera={id} ! video/x-raw,format=NV12,width=1280,height=720,framerate=30/1"
+# This board's camera stack only offers 14 fps (15 and 30 fail to link at any size, tested 2026-12-04).
+CAMERA = "qtiqmmfsrc camera={id} ! video/x-raw,format=NV12,width=1280,height=720,framerate=14/1"
 TEST = "videotestsrc is-live=true ! video/x-raw,format=NV12,width=1280,height=720,framerate=30/1"
 
 
