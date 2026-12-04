@@ -1,0 +1,32 @@
+== 2026-12-04 18:51:14 voices: Samantha Rishi
+  Q8_0/Samantha 06: 'Are my eggs done yet?' heard as 'Are my eggs done yet?' -> llm, expected look
+  Q8_0/Samantha 10: 'Is there still liquid egg in the pan?' heard as 'Is there still liquid egg in the pan?' -> llm, expected look
+  Q8_0/Samantha 14: 'Is the water boiling yet?' heard as 'Is the water boiling yet?' -> llm, expected look
+  Q8_0/Samantha 18: 'Is there enough water in the pot?' heard as 'Is there enough water in the pot?' -> llm, expected look
+  Q8_0/Samantha 21: 'Are the pancakes burnt?' heard as 'Are the pancakes burned?' -> llm, expected look
+  Q8_0/Samantha 24: 'Do these look golden brown?' heard as 'Do these look golden brown?' -> llm, expected look
+  Q8_0/Rishi 06: 'Are my eggs done yet?' heard as 'Are my eggs done yet?' -> llm, expected look
+  Q8_0/Rishi 10: 'Is there still liquid egg in the pan?' heard as 'Is there still liquid egg in the pan?' -> llm, expected look
+  Q8_0/Rishi 14: 'Is the water boiling yet?' heard as 'Is the water boiling yet?' -> llm, expected look
+  Q8_0/Rishi 18: 'Is there enough water in the pot?' heard as 'Is there enough water in the pot?' -> llm, expected look
+  Q8_0/Rishi 21: 'Are the pancakes burnt?' heard as 'Are the pancakes burned?' -> llm, expected look
+  Q8_0/Rishi 24: 'Do these look golden brown?' heard as 'Do these look golden brown?' -> llm, expected look
+Q8_0/: 52 turns, word error rate 0.9%, right action 40/52
+  seconds after the cook stops talking  | voice starts p50 / p95 | answer done p50 / p95
+  command  (n= 24)                      |  1.24 /  1.64          |  1.30 /  2.79
+Q4_K_M/: 52 turns, word error rate 0.9%, right action 52/52
+  seconds after the cook stops talking  | voice starts p50 / p95 | answer done p50 / p95
+  command  (n= 24)                      |  1.33 /  1.72          |  1.41 /  8.43
+  answer   (n= 16)                      |  7.71 / 11.03          |  7.71 / 13.10
+  look     (n= 12)                      |  3.77 /  7.89          | 11.66 / 18.23
+Q4_0/: 52 turns, word error rate 0.9%, right action 52/52
+  seconds after the cook stops talking  | voice starts p50 / p95 | answer done p50 / p95
+  command  (n= 24)                      |  1.26 /  1.62          |  1.32 /  7.20
+  answer   (n= 16)                      |  5.14 /  7.19          |  5.14 /  7.19
+  look     (n= 12)                      |  2.94 /  5.17          |  9.11 / 12.60
+Q4_0-imat/: 52 turns, word error rate 0.9%, right action 52/52
+  seconds after the cook stops talking  | voice starts p50 / p95 | answer done p50 / p95
+  command  (n= 24)                      |  1.26 /  1.64          |  1.32 /  6.71
+  answer   (n= 16)                      |  5.95 /  7.17          |  5.95 /  7.29
+  look     (n= 12)                      |  3.00 /  5.21          |  9.50 / 12.78
+  note: the Q8_0 brain was killed for running out of memory at 18:35:55 (llama-server anon RSS 4.8 GB, kernel oom-kill) at the start of the first voice, so its answer and look turns are errors; only commands, which skip the brain, were handled. Q8_0 does not fit next to the speech and vision models on this board.

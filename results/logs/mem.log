@@ -1,0 +1,31 @@
+brain Q8_0
+main.py (Samantha) peak RAM 1249800 KB
+main.py (Rishi) peak RAM 1284352 KB
+== 2026-12-04 18:36:49
+-m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf         peak RAM   201 MB   peak GPU  1029 MB
+               total        used        free      shared  buff/cache   available
+Mem:            7284        2372        4139           7         941        4912
+brain Q4_K_M
+main.py (Samantha) peak RAM 1289568 KB
+main.py (Rishi) peak RAM 1246476 KB
+== 2026-12-04 18:42:37
+-m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf         peak RAM   298 MB   peak GPU  1033 MB
+-m models/llm/Qwen3-4B-Q4_K_M.gguf                           peak RAM  4853 MB   peak GPU     6 MB
+               total        used        free      shared  buff/cache   available
+Mem:            7284        5762        1320           7         376        1522
+brain Q4_0
+main.py (Samantha) peak RAM 1257676 KB
+main.py (Rishi) peak RAM 1278952 KB
+== 2026-12-04 18:46:53
+-m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf         peak RAM   300 MB   peak GPU  1033 MB
+-m models/llm/Qwen3-4B-Q4_0.gguf                             peak RAM  4769 MB   peak GPU     6 MB
+               total        used        free      shared  buff/cache   available
+Mem:            7284        5527        1417           7         516        1757
+brain Q4_0-imat
+main.py (Samantha) peak RAM 1287020 KB
+main.py (Rishi) peak RAM 1299092 KB
+== 2026-12-04 18:51:14
+-m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf         peak RAM   302 MB   peak GPU  1033 MB
+-m models/llm/Qwen3-4B-Q4_0-imat.gguf                        peak RAM  4732 MB   peak GPU     6 MB
+               total        used        free      shared  buff/cache   available
+Mem:            7284        5542        1376           7         544        1742
