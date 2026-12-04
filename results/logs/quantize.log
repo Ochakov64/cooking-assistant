@@ -10,3 +10,6 @@ Command terminated by signal 9
 Parakeet fp32 -> int8 (dynamic)
   27.78 s, peak RAM 5898576 KB
 done
+Qwen3-4B BF16 -> Q4_0-imat (Q4_0 --pure --imatrix quantization/imatrix-cooking.gguf)
+  49.86 s, peak RAM 2557632 KB
+done
