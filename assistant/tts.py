@@ -34,14 +34,18 @@ def play(rate, samples, device="default", path="/dev/shm/tts.wav"):
     return subprocess.Popen(["aplay", "-q", "-D", device, path])
 
 
-def speak(tts, sentences, device="default"):
-    """Synthesizes sentence N+1 while sentence N plays, so long answers start talking sooner."""
+def speak(tts, sentences, device="default", timing=None):
+    """Synthesizes sentence N+1 while sentence N plays, so long answers start talking sooner.
+    device "none" only synthesizes (benchmarks). timing["first_audio"] is when the first sentence starts playing."""
     player = None
     for i, sentence in enumerate(sentences):
         rate, samples = synth(tts, sentence)
         if player:
             player.wait()
-        player = play(rate, samples, device, f"/dev/shm/tts{i % 2}.wav")  # 2 files: never overwrite the one playing
+        if device != "none":
+            player = play(rate, samples, device, f"/dev/shm/tts{i % 2}.wav")  # 2 files: never overwrite the one playing
+        if timing is not None:
+            timing.setdefault("first_audio", time.perf_counter())
     if player:
         player.wait()
 

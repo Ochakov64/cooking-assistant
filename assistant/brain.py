@@ -189,8 +189,9 @@ class Brain:
             yield from self.start(recipe)
             return
         if head.startswith("LOOK: "):
+            # spoken as soon as the LLM decides to look, while it finishes the camera question and the vision model runs
+            yield "Let me take a look."
             question = (head + "".join(stream))[len("LOOK: "):].strip()
-            yield "Let me take a look."  # spoken while the camera + vision model run, so the wait isn't silent
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
             seen = look(question)
             timing["look_end"] = time.perf_counter()
@@ -226,6 +227,12 @@ if __name__ == "__main__":
     assert list(brain.handle("hmm, pancakes I think", no_camera, {}))[0] == "Great, let's make pancakes."
     brain.chat = lambda *a: iter(["SAY: About two minutes a side."])  # mid-recipe question: answered, not restarted
     assert list(brain.handle("how long do I cook the pancakes for?", no_camera, {})) == ["About two minutes a side."]
+
+    brain = Brain(live=False)  # a look: the filler is said first, then the answer built on what the camera saw
+    replies = iter([iter(["LOOK: Is it ", "boiling?"]), iter(["SAY: Yes, it's boiling."])])
+    brain.chat, asked = lambda *a: next(replies), []
+    said = list(brain.handle("is the water boiling", lambda q: asked.append(q) or "Big bubbles.", {}))
+    assert said == ["Let me take a look.", "Yes, it's boiling."] and asked == ["Is it boiling?"], (said, asked)
     print("brain self-check ok")
 
     if "--live" in sys.argv:

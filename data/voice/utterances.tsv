@@ -1,0 +1,27 @@
+id	route	photo	text
+01	pick_recipe	-	Let's make scrambled eggs.
+02	ingredients	-	What do I need?
+03	llm	-	Should I add milk to the eggs?
+04	next	-	Next.
+05	llm	-	How long do I cook the eggs for?
+06	look	img2.jpg	Are my eggs done yet?
+07	back	-	Go back.
+08	repeat	-	Repeat that.
+09	llm	-	Can I add cheese to the eggs?
+10	look	img2.jpg	Is there still liquid egg in the pan?
+11	next	-	Next step.
+12	llm	-	Why are my eggs watery?
+13	pick_recipe	-	I want to cook spaghetti.
+14	look	img4.jpg	Is the water boiling yet?
+15	llm	-	How much salt goes in the water?
+16	next	-	Done.
+17	llm	-	What can I use instead of parsley?
+18	look	img4.jpg	Is there enough water in the pot?
+19	pick_recipe	-	Let's make pancakes.
+20	llm	-	Can I use oat milk instead?
+21	look	img3.jpg	Are the pancakes burnt?
+22	next	-	Next.
+23	llm	-	What should I serve them with?
+24	look	img3.jpg	Do these look golden brown?
+25	ingredients	-	Ingredients please.
+26	repeat	-	Say that again.

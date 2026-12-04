@@ -37,7 +37,8 @@ assert word_errors([], "a".split()) == 1
 
 if __name__ == "__main__":
     model_dir, wavs = sys.argv[1], sys.argv[2:]
-    os.sched_setaffinity(0, BIG_CORES)
+    if hasattr(os, "sched_setaffinity"):  # Linux (the board); accuracy runs on a Mac skip the pinning
+        os.sched_setaffinity(0, BIG_CORES)
 
     t0 = time.perf_counter()
     recognizer = stt.load(model_dir, threads=len(BIG_CORES))
