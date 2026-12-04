@@ -20,6 +20,8 @@ import csv
 import os
 import time
 
+import numpy as np
+
 import listen
 import stt
 import tts
@@ -46,6 +48,9 @@ def main():
     p.add_argument("--tts", default=f"{ROOT}/models/tts/vits-piper-en_US-lessac-medium")
     p.add_argument("--vad", default=f"{ROOT}/models/vad/silero_vad.onnx")
     p.add_argument("--silence", type=float, default=0.4, help="seconds of quiet that end a question")
+    # The cook into the EarPods mic measured 3,900-6,500 and talk in the background ~100 (2026-12-04), so quieter
+    # speech than this is someone else or a TV. Lower it for a mic farther from the mouth.
+    p.add_argument("--min-level", type=float, default=800, help="loudness (RMS, 16-bit scale) a question needs")
     p.add_argument("--mic", default="default")
     p.add_argument("--speaker", default="default")
     p.add_argument("--camera", type=int, default=0)
@@ -84,6 +89,8 @@ def main():
 
     try:
         run(args, source, recognizer, voice, brain, camera, log, started, session)
+    except KeyboardInterrupt:  # Ctrl+C ends the session
+        pass
     finally:
         if session:
             session.save()
@@ -93,6 +100,10 @@ def main():
 def run(args, source, recognizer, voice, brain, camera, log, started, session):
     for name, samples in source:
         t = {"start": time.perf_counter() - args.silence}  # the VAD waited this long to be sure the cook had stopped
+        level = float(np.sqrt(np.mean(samples ** 2))) * 32768
+        if name is None and level < args.min_level:
+            print(f"     [ignored quiet speech (level {level:.0f}): someone in the background?]", flush=True)
+            continue
         heard = stt.transcribe(recognizer, listen.RATE, samples)
         t["stt"] = time.perf_counter()
         print(f"\nyou> {heard}", flush=True)

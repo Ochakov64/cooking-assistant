@@ -6,12 +6,13 @@
     DIR/voice.srt     the sentences as subtitles, same timeline
 
 In the video editor, sync mic.wav to the camera's sound (most editors can match clips by waveform), then put
-voice.wav and voice.srt at the same start. The timeline is the mic's own sample count, so the voice can sit up to
-the mic's buffering (about a tenth of a second) off.
+voice.wav and voice.srt at the same start. The timeline is the mic's own sample count (plus the time since its
+last chunk arrived), so it stays in step with mic.wav however long the session runs.
 
 usage (check): .venv/bin/python assistant/session.py
 """
 import os
+import time
 
 import numpy as np
 
@@ -23,15 +24,23 @@ RATE = 16000  # the mic's
 class Session:
     def __init__(self, folder):
         self.folder, self.mic, self.clips = folder, [], []
+        self.clock, self.end = (0, None), 0.0  # (mic samples so far, when the last chunk arrived); last sentence's end
         os.makedirs(f"{folder}/voice", exist_ok=True)
 
     def heard(self, chunk):
-        """Every chunk the mic delivers, in order; their running length is the session's clock."""
+        """Every chunk the mic delivers, in order (from the mic's thread)."""
         self.mic.append(chunk)
+        self.clock = (self.clock[0] + len(chunk), time.perf_counter())  # one assignment: said() never sees half of it
+
+    def now(self):
+        """Seconds into mic.wav. The mic delivers in bursts, so the time since the last one counts too."""
+        samples, arrived = self.clock
+        return samples / RATE + (time.perf_counter() - arrived if arrived else 0.0)
 
     def said(self, sentence, rate, samples):
         """A sentence starts playing now."""
-        start = sum(map(len, self.mic)) / RATE
+        start = max(self.now(), self.end)  # never on top of the end of the sentence before it
+        self.end = start + len(samples) / rate
         self.clips.append((start, sentence, rate, samples))
         tts.write_wav(f"{self.folder}/voice/{start:07.2f}s.wav", rate, samples)
 
@@ -66,13 +75,16 @@ if __name__ == "__main__":
     session = Session(folder)
     session.heard(np.zeros(2 * RATE, np.float32))  # 2 s of mic
     session.said("Hi.", 100, np.ones(50, np.float32))  # starts at 2.0 s and lasts 0.5 s
+    session.said("Bye.", 100, -np.ones(30, np.float32))  # comes right after: starts when "Hi." ends, at 2.5 s
     session.heard(np.zeros(RATE, np.float32))  # 3 s in all
     session.save()
     w = wave.open(f"{folder}/voice.wav")
     voice = np.frombuffer(w.readframes(w.getnframes()), np.int16)
     assert w.getframerate() == 100 and len(voice) == 301, (w.getframerate(), len(voice))
-    assert voice[199] == 0 and voice[200] > 0 and voice[249] > 0 and voice[250] == 0
-    assert open(f"{folder}/voice.srt").read() == "1\n00:00:02,000 --> 00:00:02,500\nHi.\n\n"
+    assert voice[199] == 0 and voice[200] > 0 and voice[249] > 0 and voice[250] < 0 and voice[279] < 0
+    assert voice[280] == 0
+    assert open(f"{folder}/voice.srt").read() == ("1\n00:00:02,000 --> 00:00:02,500\nHi.\n\n"
+                                                 "2\n00:00:02,500 --> 00:00:02,800\nBye.\n\n")
     assert os.path.exists(f"{folder}/voice/0002.00s.wav") and wave.open(f"{folder}/mic.wav").getnframes() == 3 * RATE
     assert stamp(3725.5) == "01:02:05,500"
     print("session self-check ok")
