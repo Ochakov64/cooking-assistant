@@ -41,16 +41,20 @@ class Mic:
     """arecord runs in a thread, so audio that arrives while the assistant is busy can be dropped instead of
     piling up and being heard late."""
 
-    def __init__(self, device):
+    def __init__(self, device, on_audio=None):
+        """on_audio(chunk) gets every chunk, also the ones dropped while the assistant is busy."""
         cmd = ["arecord", "-q", "-D", device, "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"]
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
-        self.queue, self.listening = queue.Queue(), True
+        self.queue, self.listening, self.on_audio = queue.Queue(), True, on_audio
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
         while data := self.proc.stdout.read(1024):  # 512 samples = 32 ms
+            chunk = np.frombuffer(data, np.int16).astype(np.float32) / 32768
+            if self.on_audio:
+                self.on_audio(chunk)
             if self.listening:
-                self.queue.put(np.frombuffer(data, np.int16).astype(np.float32) / 32768)
+                self.queue.put(chunk)
         self.queue.put(None)  # arecord stopped (device unplugged or wrong name)
 
     def chunks(self):

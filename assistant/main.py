@@ -5,7 +5,11 @@ On the Pi, from ~/Desktop/590D:
     assistant/start.sh [options]     # starts the brain and vision model servers, then this
 Options:
     --no-camera              voice only (the vision model isn't started)
-    --mic / --speaker DEV    ALSA devices (`arecord -L` / `aplay -L`); --speaker none = silent, for benchmarks
+    --mic / --speaker DEV    ALSA devices (`arecord -L` / `aplay -L`); --speaker none: nothing played and no
+                             waiting (benchmarks); --speaker silent: nothing played, but each answer takes as long
+                             as saying it would (a demo filmed without a speaker, the voice added afterwards)
+    --save DIR               keeps the session for a demo video (assistant/session.py): the mic, the assistant's
+                             voice on the same timeline, one WAV per sentence, and subtitles
     --replay A.wav B.wav     questions from 16 kHz WAV files instead of the mic; with --frames DIR, a look sees
                              DIR/<wav name>.jpg instead of the camera
     --tag NAME               labels this run in the log
@@ -21,6 +25,7 @@ import stt
 import tts
 import vision
 from brain import Brain
+from session import Session
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LOG = os.path.join(ROOT, "results", "logs", "turns.csv")
@@ -48,7 +53,10 @@ def main():
     p.add_argument("--replay", nargs="+")
     p.add_argument("--frames")
     p.add_argument("--tag", default="")
+    p.add_argument("--save")
     args = p.parse_args()
+    if args.save and args.replay:
+        p.error("--save keeps a live session; it needs the mic, not --replay")
 
     recognizer, voice = stt.load(args.stt), tts.load(args.tts)
     camera = None
@@ -56,10 +64,11 @@ def main():
         from camera import Camera  # GStreamer + the Qualcomm camera stack: only on the board
         camera = Camera(args.camera)
     brain = Brain(camera=not args.no_camera)
+    session = Session(args.save) if args.save else None
     if args.replay:
         source = replay(args.replay)
     else:
-        mic = listen.Mic(args.mic)
+        mic = listen.Mic(args.mic, on_audio=session.heard if session else None)
         source = ((None, s) for s in mic.turns(listen.load_vad(args.vad, args.silence)))
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     new_log = not os.path.exists(LOG)
@@ -68,6 +77,20 @@ def main():
         log.writeheader()
     print('Listening. Try: "let\'s make scrambled eggs", "next", "is the butter melted?"', flush=True)
 
+    def started(sentence, rate, samples):  # the text shows when its voice starts, not when the brain wrote it
+        print(f"bot> {sentence}", flush=True)
+        if session:
+            session.said(sentence, rate, samples)
+
+    try:
+        run(args, source, recognizer, voice, brain, camera, log, started, session)
+    finally:
+        if session:
+            session.save()
+            print(f"\nSession saved in {args.save}", flush=True)
+
+
+def run(args, source, recognizer, voice, brain, camera, log, started, session):
     for name, samples in source:
         t = {"start": time.perf_counter() - args.silence}  # the VAD waited this long to be sure the cook had stopped
         heard = stt.transcribe(recognizer, listen.RATE, samples)
@@ -87,14 +110,13 @@ def main():
             for sentence in brain.handle(heard, look, t):
                 t.setdefault("first_sentence", time.perf_counter())
                 said.append(sentence)
-                print(f"bot> {sentence}", flush=True)
                 yield sentence
 
         try:
-            tts.speak(voice, answer(), args.speaker, t)
+            tts.speak(voice, answer(), args.speaker, t, started)
         except Exception as e:  # one failed turn (e.g. a model server restarting) shouldn't end the cooking session
             print(f"     [error: {e!r}]", flush=True)
-            tts.speak(voice, ["Sorry, something went wrong. Please say that again."], args.speaker)
+            tts.speak(voice, ["Sorry, something went wrong. Please say that again."], args.speaker, None, started)
         t["end"] = time.perf_counter()
         if args.speaker == "none" and t.get("fast_path") == "pick_recipe":
             brain.warming.join()  # nothing was read aloud, so wait for the warm-up the way reading step 1 would
@@ -110,6 +132,8 @@ def main():
         log.writerow(row)
         print(f"     [{route}: text {row['stt_s']} s, voice starts {row['first_audio_s']} s, "
               f"done {row['total_s']} s after you stopped]", flush=True)
+        if session:
+            session.save()  # after every turn, so a crash or a pulled plug keeps what was filmed so far
 
 
 if __name__ == "__main__":
