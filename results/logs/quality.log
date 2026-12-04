@@ -1,0 +1,9 @@
+== Thu Dec  3 20:39:49 EST 2026 llama.cpp build 11913
+BF16	7864488KB	wiki_ppl=13.5499	Mean PPL(Q) : 9.956180 ± 0.282503;Mean KLD: 0.000000 ± 0.000000;Same top p: 100.000 ± 0.000 %;
+Q8_0	4187776KB	wiki_ppl=13.5884	Mean PPL(Q) : 9.978602 ± 0.283352;Mean KLD: 0.000469 ± 0.000011;Same top p: 99.169 ± 0.080 %;
+Q4_K_M	2449588KB	wiki_ppl=13.8833	Mean PPL(Q) : 9.869454 ± 0.275882;Mean KLD: 0.050876 ± 0.002739;Same top p: 90.753 ± 0.257 %;
+Q4_K_M-imat	2446020KB	wiki_ppl=13.9509	Mean PPL(Q) : 10.128934 ± 0.288780;Mean KLD: 0.031174 ± 0.001020;Same top p: 92.682 ± 0.231 %;
+Q4_0	2218012KB	wiki_ppl=14.2529	Mean PPL(Q) : 10.562484 ± 0.299781;Mean KLD: 0.096821 ± 0.001821;Same top p: 86.337 ± 0.304 %;
+Q4_0-imat	2216452KB	wiki_ppl=14.0704	Mean PPL(Q) : 10.604161 ± 0.302705;Mean KLD: 0.077696 ± 0.001781;Same top p: 87.953 ± 0.288 %;
+Q3_K_M	2034132KB	wiki_ppl=16.4027	Mean PPL(Q) : 11.206634 ± 0.326032;Mean KLD: 0.165222 ± 0.003809;Same top p: 84.063 ± 0.324 %;
+Q3_K_M-imat	2034380KB	wiki_ppl=14.7233	Mean PPL(Q) : 10.538942 ± 0.300022;Mean KLD: 0.106768 ± 0.002311;Same top p: 86.416 ± 0.303 %;

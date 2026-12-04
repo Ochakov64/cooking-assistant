@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Whole-assistant benchmark on the board: replays the spoken test session (data/voice) through assistant/main.py for
+# each brain version, with the vision model on the GPU and looks answered from the session's photos instead of the
+# camera. Nothing is played (--speaker none); "voice starts" is when the first sentence is ready to play.
+# usage: bench/bench_e2e.sh [voice ...]          default voices: Samantha Rishi
+#        BRAINS="Q8_0 Q4_0" bench/bench_e2e.sh    other brain versions (models/llm/Qwen3-4B-<version>.gguf)
+# results: results/logs/turns.csv (every turn), results/logs/e2e.log (scores), results/logs/mem.log (memory)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+voices=${*:-Samantha Rishi}
+brains=${BRAINS:-Q8_0 Q4_K_M Q4_0 Q4_0-imat}
+assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
+  -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
+for brain in $brains; do
+  assistant/serve.sh 8080 /tmp/llm.log --device none -np 1 -c 4096 --jinja -m models/llm/Qwen3-4B-$brain.gguf
+  for voice in $voices; do
+    .venv/bin/python assistant/main.py --replay data/voice/$voice/*.wav --frames data/voice/frames --speaker none \
+      --tag "$brain/$voice" > /tmp/e2e-$brain-$voice.log 2>&1
+  done
+  echo "brain $brain" >> results/logs/mem.log
+  bench/mem.sh >> results/logs/mem.log
+done
+pkill -x llama-server || true
+echo "== $(date '+%F %T') voices: $voices" >> results/logs/e2e.log
+for brain in $brains; do .venv/bin/python bench/score_turns.py "$brain/"; done | tee -a results/logs/e2e.log
