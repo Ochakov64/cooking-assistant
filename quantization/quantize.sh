@@ -10,17 +10,21 @@ mkdir -p results/logs
 
 timed() { /usr/bin/time -f "  %e s, peak RAM %M KB" -a -o "$log" "$@"; }
 
-llm() {  # llm <type> [llama-quantize options]: Qwen3-4B BF16 -> Qwen3-4B-<type>.gguf
-  local type=$1 out=$L/Qwen3-4B-$1.gguf
-  shift
+llm() {  # llm <name> <type> [llama-quantize options]: Qwen3-4B BF16 -> Qwen3-4B-<name>.gguf
+  local out=$L/Qwen3-4B-$1.gguf name=$1 type=$2
+  shift 2
   [ -e "$out" ] && return
-  echo "Qwen3-4B BF16 -> $type $*" >> "$log"
-  timed llama.cpp/bin/llama-quantize "$@" "$L/Qwen3-4B-BF16.gguf" "$out.part" "$type" > "results/logs/quantize-$type.log" 2>&1
+  echo "Qwen3-4B BF16 -> $name ($type $*)" >> "$log"
+  timed llama.cpp/bin/llama-quantize "$@" "$L/Qwen3-4B-BF16.gguf" "$out.part" "$type" > "results/logs/quantize-$name.log" 2>&1
   mv "$out.part" "$out"
 }
-llm Q8_0          # 8-bit, one scale per 32 weights: the baseline
-llm Q4_K_M        # 4-bit k-quant (a few sensitive tensors at 6-bit): best 4-bit quality on the CPU
-llm Q4_0 --pure   # plain 4-bit in every tensor: the format llama.cpp's Adreno OpenCL kernels are tuned for
+llm Q8_0 Q8_0            # 8-bit, one scale per 32 weights: the baseline
+llm Q4_K_M Q4_K_M        # 4-bit k-quant (a few sensitive tensors at 6-bit): best 4-bit quality on the CPU
+llm Q4_0 Q4_0 --pure     # plain 4-bit in every tensor: the fastest format on this CPU and the one the Adreno kernels use
+# Calibrated: the same Q4_0, rounded using an importance matrix of which weights matter most for cooking text. The
+# matrix comes from the full-precision model reading a cookbook (quantization/quality.sh), which needs more RAM than
+# this board has, so it's committed here and the quantization itself still runs on the board.
+llm Q4_0-imat Q4_0 --pure --imatrix quantization/imatrix-cooking.gguf
 
 # Speech-to-text: dynamic int8. Weights are stored as int8; activations are quantized on the fly per input, so no
 # calibration data is needed. Same settings as sherpa-onnx's own int8 release (unsigned for the encoder).

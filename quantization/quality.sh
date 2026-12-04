@@ -25,16 +25,16 @@ if [ ! -e $T/wiki.test.raw ]; then
   unzip -p /tmp/wikitext-2.zip wikitext-2-raw/wiki.test.raw > $T/wiki.test.raw
 fi
 
-[ -e $L/imatrix-cooking.gguf ] ||
-  $B/llama-imatrix -m $L/Qwen3-4B-BF16.gguf -f $T/cook-calib.txt -o $L/imatrix-cooking.gguf -c 512 --chunks 100 \
+[ -e quantization/imatrix-cooking.gguf ] ||
+  $B/llama-imatrix -m $L/Qwen3-4B-BF16.gguf -f $T/cook-calib.txt -o quantization/imatrix-cooking.gguf -c 512 --chunks 100 \
     > results/logs/imatrix.log 2>&1
 q() {  # q <type> <name> [llama-quantize options]
   [ -e $L/Qwen3-4B-$2.gguf ] || $B/llama-quantize "${@:3}" $L/Qwen3-4B-BF16.gguf $L/Qwen3-4B-$2.gguf $1 > /dev/null 2>&1
 }
-q Q4_K_M Q4_K_M-imat --imatrix $L/imatrix-cooking.gguf
-q Q4_0 Q4_0-imat --pure --imatrix $L/imatrix-cooking.gguf
+q Q4_K_M Q4_K_M-imat --imatrix quantization/imatrix-cooking.gguf
+q Q4_0 Q4_0-imat --pure --imatrix quantization/imatrix-cooking.gguf
 q Q3_K_M Q3_K_M
-q Q3_K_M Q3_K_M-imat --imatrix $L/imatrix-cooking.gguf
+q Q3_K_M Q3_K_M-imat --imatrix quantization/imatrix-cooking.gguf
 
 # KL divergence needs BF16's full next-token probabilities saved first (about 8 GB for 50 chunks of 512 tokens).
 ppl() { $B/llama-perplexity -c 512 "$@" 2>&1; }

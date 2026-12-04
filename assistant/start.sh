@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Starts the brain (Qwen3-4B 4-bit, on the CPU) and the vision model (SmolVLM2-500M, on the GPU), then the assistant.
+# Starts the brain (Qwen3-4B, calibrated 4-bit, on the CPU) and the vision model (SmolVLM2-500M, on the GPU), then the assistant.
 # Arguments go to main.py, e.g.  assistant/start.sh --no-camera --mic plughw:0,2
 # BRAIN=models/llm/<other>.gguf picks another brain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BRAIN=${BRAIN:-models/llm/Qwen3-4B-Q4_0.gguf}
+BRAIN=${BRAIN:-models/llm/Qwen3-4B-Q4_0-imat.gguf}
 assistant/serve.sh 8080 /tmp/llm.log --device none -np 1 -c 4096 --jinja -m "$BRAIN"
 if [[ " $* " != *" --no-camera "* ]]; then
   assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
