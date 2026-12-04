@@ -3,12 +3,13 @@
 # each brain version, with the vision model on the GPU and looks answered from the session's photos instead of the
 # camera. Nothing is played (--speaker none); "voice starts" is when the first sentence is ready to play.
 # usage: bench/bench_e2e.sh [voice ...]          default voices: Samantha Rishi
-#        BRAINS="Q8_0 Q4_0" bench/bench_e2e.sh    other brain versions (models/llm/Qwen3-4B-<version>.gguf)
+#        BRAINS="Q4_0 Q4_0-imat" bench/bench_e2e.sh    other brain versions (models/llm/Qwen3-4B-<version>.gguf)
 # results: results/logs/turns.csv (every turn), results/logs/e2e.log (scores), results/logs/mem.log (memory)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 voices=${*:-Samantha Rishi}
-brains=${BRAINS:-Q8_0 Q4_K_M Q4_0 Q4_0-imat}
+# Q8_0 is left out: it gets killed for lack of memory next to the speech and vision models (results/logs/e2e.log)
+brains=${BRAINS:-Q4_K_M Q4_0 Q4_0-imat}
 assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
   -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
 for brain in $brains; do
