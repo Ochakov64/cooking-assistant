@@ -1,4 +1,4 @@
-models/
+/models
 llama.cpp/
 .venv/
 __pycache__/

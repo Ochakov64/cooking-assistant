@@ -13,11 +13,12 @@ assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
   -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
 for brain in $brains; do
   assistant/serve.sh 8080 /tmp/llm.log --device none -np 1 -c 4096 --jinja -m models/llm/Qwen3-4B-$brain.gguf
-  for voice in $voices; do
-    .venv/bin/python assistant/main.py --replay data/voice/$voice/*.wav --frames data/voice/frames --speaker none \
+  echo "brain $brain" >> results/logs/mem.log
+  for voice in $voices; do  # main.py has exited by the time mem.sh runs, so its own peak RAM is logged here
+    /usr/bin/time -f "main.py ($voice) peak RAM %M KB" -a -o results/logs/mem.log \
+      .venv/bin/python assistant/main.py --replay data/voice/$voice/*.wav --frames data/voice/frames --speaker none \
       --tag "$brain/$voice" > /tmp/e2e-$brain-$voice.log 2>&1
   done
-  echo "brain $brain" >> results/logs/mem.log
   bench/mem.sh >> results/logs/mem.log
 done
 pkill -x llama-server || true
