@@ -18,6 +18,7 @@ Each turn's stage times go to results/logs/turns.csv, counted from the moment th
 import argparse
 import csv
 import os
+import signal
 import time
 
 import numpy as np
@@ -43,6 +44,9 @@ def replay(paths):
 
 
 def main():
+    # Ctrl+C, or the demo button (assistant/button.py), ends the session and saves it. Python ignores Ctrl+C when
+    # it was started with it ignored (a background job), so ask for it explicitly.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     p = argparse.ArgumentParser()
     p.add_argument("--stt", default=f"{ROOT}/models/stt/parakeet-tdt-0.6b-v2-int8-own")
     p.add_argument("--tts", default=f"{ROOT}/models/tts/vits-piper-en_US-lessac-medium")

@@ -1,4 +1,4 @@
-"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
+r"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
 Run it through assistant/demo.sh: that pauses the SDP recorder, which owns this button, and runs this as root,
 which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
@@ -70,6 +70,7 @@ if __name__ == "__main__":
         sys.exit("The button is in use. Is the SDP recorder still running?  sudo systemctl stop sdp-recorder")
     remote = threading.Event()
     signal.signal(signal.SIGUSR1, lambda *_: remote.set())
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # Ctrl+C works even if started with it ignored
     print("Ready. Press the button to start cooking.", flush=True)
     take = None
     try:
