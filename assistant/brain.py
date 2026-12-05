@@ -31,6 +31,25 @@ COMMANDS = [
     (re.compile(r"\b(ingredients|what do i need)\b"), "ingredients"),
 ]
 RECIPES = json.load(open(RECIPES_PATH))
+UNITS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600}
+NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+                "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30,
+                "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "ninety": 90,
+                "half a": 0.5, "half an": 0.5}
+DURATION = re.compile(r"\b(\d+(?:\.\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+                      + r")[\s-]*(second|sec|minute|min|hour)s?\b")
+
+
+def duration(text):
+    """Seconds in "1 minute and 30 seconds", "twenty seconds", "half an hour"; 0 if it names no time."""
+    return sum((float(n) if n[0].isdigit() else NUMBER_WORDS[n]) * UNITS[u] for n, u in DURATION.findall(text.lower()))
+
+
+def spoken(seconds):
+    """90 -> "1 minute 30 seconds"."""
+    seconds = round(seconds)
+    parts = [(seconds // 3600, "hour"), (seconds % 3600 // 60, "minute"), (seconds % 60, "second")]
+    return " ".join(f"{n} {unit}{'s' if n != 1 else ''}" for n, unit in parts if n) or "0 seconds"
 
 
 def grammar(*heads):
@@ -54,10 +73,15 @@ class Brain:
         self.recipes, self.url, self.live, self.camera = recipes, url, live, camera  # live=False: no LLM server calls
         self.heads = ("LOOK", "SAY", "RECIPE") if camera else ("SAY", "RECIPE")
         self.recipe, self.step, self.history = None, 0, []
+        self.timers = []  # (when it runs out, time.monotonic(); how long it was set for, in seconds)
 
     def handle(self, text, look, timing):
         """Yields sentences to say. look(question) returns what the camera saw; timing collects timestamps."""
         words = text.lower()
+        if re.search(r"\btimers?\b", words):  # first: "start a timer for the eggs" isn't a new dish
+            timing["fast_path"] = "timer"
+            yield self.timer(words)
+            return
         if re.search(r"\b(make|cook|start|recipe)\b", words):
             for recipe in self.recipes:
                 # the dish already being cooked is skipped: "how long do I cook the eggs?" is a question, not a restart
@@ -97,6 +121,27 @@ class Brain:
         elif action == "ingredients":
             return f"You need {', '.join(self.recipe['ingredients'])}."
         return self.say_step()
+
+    def timer(self, words):
+        """Cooking timers: "set a timer for 2 minutes", "how long is left on the timer?", "cancel the timer"."""
+        if re.search(r"\b(cancel|stop|clear|off)\b", words):
+            had, self.timers = self.timers, []
+            return "Timer cancelled." if had else "There's no timer running."
+        seconds = duration(words)
+        if seconds:
+            self.timers.append((time.monotonic() + seconds, seconds))
+            return f"Timer set for {spoken(seconds)}."
+        if not self.timers:
+            return "How long? Say, for example: set a timer for 2 minutes."
+        return " ".join(f"{spoken(end - time.monotonic())} left on the timer for {spoken(s)}."
+                        for end, s in sorted(self.timers))
+
+    def due(self):
+        """What to say for each timer that has run out; each is said once."""
+        now = time.monotonic()
+        done = [s for end, s in self.timers if end <= now]
+        self.timers = [(end, s) for end, s in self.timers if end > now]
+        return [f"Time's up! The timer for {spoken(s)} is done." for s in done]
 
     def find(self, dish):
         # exact title only (the prompt asks for saved names verbatim); a near-miss name writes a duplicate
@@ -215,6 +260,18 @@ if __name__ == "__main__":
     assert list(brain.handle("let's make pancakes", no_camera, t))[-1].startswith("Step 1.")
     assert list(brain.handle("next", no_camera, t)) == [brain.say_step()] and brain.step == 1
     assert list(brain.handle("go back", no_camera, t)) and brain.step == 0
+
+    assert duration("set a timer for 2 minutes") == 120 and duration("twenty seconds") == 20
+    assert duration("1 minute and 30 seconds") == 90 and duration("half a minute") == 30 and duration("an hour") == 3600
+    assert duration("set a timer") == 0 and spoken(90) == "1 minute 30 seconds" and spoken(3600) == "1 hour"
+    brain = Brain(live=False)
+    assert list(brain.handle("start a timer for the eggs", no_camera, {}))[0].startswith("How long?")  # not a recipe
+    assert brain.recipe is None and list(brain.handle("Set a timer for 20 seconds.", no_camera, {})) == [
+        "Timer set for 20 seconds."]
+    assert brain.due() == [] and "left on the timer for 20 seconds" in next(brain.handle("how long is left on the timer?", no_camera, {}))
+    brain.timers = [(time.monotonic() - 1, 20)]  # ran out a second ago
+    assert brain.due() == ["Time's up! The timer for 20 seconds is done."] and brain.due() == []
+    assert list(brain.handle("cancel the timer", no_camera, {})) == ["There's no timer running."]
 
     brain = Brain(live=False, camera=False)  # text-only mode: no LOOK, and the prompt never mentions a camera
     assert "LOOK" not in brain.system_prompt() + grammar(*brain.heads)

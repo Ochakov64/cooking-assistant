@@ -7,6 +7,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 
 import numpy as np
 import sherpa_onnx
@@ -23,10 +24,14 @@ def load_vad(model, silence_s):
     return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
 
 
-def utterances(vad, chunks):
-    """Yields each speech segment (float32 samples) as soon as the VAD hears it end."""
-    window, buf = vad.config.silero_vad.window_size, np.zeros(0, np.float32)
+def utterances(vad, chunks, tick_s=None):
+    """Yields each speech segment (float32 samples) as soon as the VAD hears it end. With tick_s, also yields None
+    that often, so the caller gets a chance to do something (say a cooking timer) while nobody is talking."""
+    window, buf, last_tick = vad.config.silero_vad.window_size, np.zeros(0, np.float32), time.monotonic()
     for chunk in chunks:
+        if tick_s and time.monotonic() - last_tick >= tick_s:
+            last_tick = time.monotonic()
+            yield None
         buf = np.concatenate([buf, chunk])
         while len(buf) >= window:
             vad.accept_waveform(buf[:window])
@@ -62,17 +67,23 @@ class Mic:
             yield chunk
         raise RuntimeError(f"the mic stopped; check the device with `arecord -L` (arecord exit {self.proc.wait()})")
 
-    def turns(self, vad):
+    def turns(self, vad, tick_s=None):
         """Yields what the cook says. The mic is muted while the caller handles it (the assistant is thinking or
-        talking), then anything heard meanwhile is thrown away."""
+        talking), then anything heard meanwhile is thrown away. With tick_s, also yields None that often while
+        nobody talks; a caller that speaks then sets listening = False first, and the mic is reset after."""
         # no barge-in, the cook can't interrupt a long answer. Add it if answers get long.
-        for samples in utterances(vad, self.chunks()):
-            self.listening = False
+        for samples in utterances(vad, self.chunks(), tick_s):
+            if samples is not None:
+                self.listening = False
             yield samples
-            with self.queue.mutex:
-                self.queue.queue.clear()
-            vad.reset()
-            self.listening = True
+            if not self.listening:
+                self.resume(vad)
+
+    def resume(self, vad):
+        with self.queue.mutex:
+            self.queue.queue.clear()
+        vad.reset()
+        self.listening = True
 
 
 if __name__ == "__main__":

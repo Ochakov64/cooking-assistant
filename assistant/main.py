@@ -69,18 +69,18 @@ def main():
         from camera import Camera  # GStreamer + the Qualcomm camera stack: only on the board
         camera = Camera(args.camera)
     brain = Brain(camera=not args.no_camera)
-    session = Session(args.save) if args.save else None
+    session, mic = Session(args.save) if args.save else None, None
     if args.replay:
         source = replay(args.replay)
     else:
         mic = listen.Mic(args.mic, on_audio=session.heard if session else None)
-        source = ((None, s) for s in mic.turns(listen.load_vad(args.vad, args.silence)))
+        source = ((None, s) for s in mic.turns(listen.load_vad(args.vad, args.silence), tick_s=0.2))
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     new_log = not os.path.exists(LOG)
     log = csv.DictWriter(open(LOG, "a", newline="", buffering=1), FIELDS)
     if new_log:
         log.writeheader()
-    print('Listening. Try: "let\'s make scrambled eggs", "next", "is the butter melted?"', flush=True)
+    print('Listening. Try: "let\'s make scrambled eggs", "next", "is the butter melted?", "set a timer for 2 minutes"', flush=True)
 
     def started(sentence, rate, samples):  # the text shows when its voice starts, not when the brain wrote it
         print(f"bot> {sentence}", flush=True)
@@ -88,7 +88,7 @@ def main():
             session.said(sentence, rate, samples)
 
     try:
-        run(args, source, recognizer, voice, brain, camera, log, started, session)
+        run(args, source, recognizer, voice, brain, camera, log, started, session, mic)
     except KeyboardInterrupt:  # Ctrl+C ends the session
         pass
     finally:
@@ -97,8 +97,14 @@ def main():
             print(f"\nSession saved in {args.save}", flush=True)
 
 
-def run(args, source, recognizer, voice, brain, camera, log, started, session):
+def run(args, source, recognizer, voice, brain, camera, log, started, session, mic):
     for name, samples in source:
+        if samples is None:  # nobody is talking: say any cooking timer that has run out
+            for line in brain.due():
+                mic.listening = False  # so the mic doesn't take the announcement for the cook
+                print("\n     [timer]", flush=True)
+                tts.speak(voice, [line], args.speaker, None, started)
+            continue
         t = {"start": time.perf_counter() - args.silence}  # the VAD waited this long to be sure the cook had stopped
         level = float(np.sqrt(np.mean(samples ** 2))) * 32768
         if name is None and level < args.min_level:
