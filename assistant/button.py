@@ -2,7 +2,7 @@
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
 Run it through assistant/demo.sh: that pauses the SDP recorder, which owns this button, and runs this as root,
 which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
-(the EarPods mic) and the GPU. `sudo pkill -USR1 -f assistant/button.py` does the same as a press.
+(the EarPods mic) and the GPU. A remote press: sudo pkill -USR1 -f '^\.venv/bin/python -u assistant/button.py'
 
 usage: assistant/demo.sh [main.py options]       default: --speaker silent
 """
@@ -55,7 +55,7 @@ def start_take(options):
 
 
 def end_take(take):
-    os.killpg(take.pid, signal.SIGINT)  # like Ctrl+C: the assistant saves the take and exits
+    os.kill(take.pid, signal.SIGINT)  # like Ctrl+C, to the assistant only (start.sh exec's it): it saves and exits
     take.wait()
     print("=== Take saved. Press the button to start the next one. ===", flush=True)
 
