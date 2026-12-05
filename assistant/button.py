@@ -1,0 +1,84 @@
+"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
+and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
+Run it through assistant/demo.sh: that pauses the SDP recorder, which owns this button, and runs this as root,
+which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
+(the EarPods mic) and the GPU. `sudo pkill -USR1 -f assistant/button.py` does the same as a press.
+
+usage: assistant/demo.sh [main.py options]       default: --speaker silent
+"""
+import os
+import pwd
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+import gpiod  # libgpiod 1.6, Ubuntu's python3-libgpiod
+
+GPIO_CHIP, BUTTON_LINE = "f100000.pinctrl", 25  # header pin 15
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+USER = pwd.getpwuid(os.stat(ROOT).st_uid)
+
+
+def is_pressed(line):
+    # The same trick as the SDP recorder: the header's level shifter holds the last level it saw (bias requests are
+    # ignored), so drive the pin high for a moment; a released pin stays high, a held button pulls it back low.
+    line.set_direction_output(1)
+    time.sleep(0.001)
+    line.set_direction_input()
+    time.sleep(0.001)
+    return line.get_value() == 0
+
+
+def presses(line, remote):
+    """Yields once per press (at most one a second), or per SIGUSR1."""
+    was, last = is_pressed(line), 0.0
+    while True:
+        pressed = is_pressed(line)
+        if remote.is_set() or (pressed and not was and time.monotonic() - last > 1.0):
+            remote.clear()
+            last = time.monotonic()
+            yield
+        was = pressed
+        time.sleep(0.02)
+
+
+def start_take(options):
+    folder = f"{USER.pw_dir}/demo/take-{time.strftime('%m%d-%H%M%S')}"
+    print(f"\n=== Starting a take (saved in {folder}). Press the button again to end it. ===", flush=True)
+    env = {"HOME": USER.pw_dir, "USER": USER.pw_name, "PATH": os.environ["PATH"],
+           "XDG_RUNTIME_DIR": f"/run/user/{USER.pw_uid}"}  # where the user's audio server is
+    return subprocess.Popen([f"{ROOT}/assistant/start.sh", "--save", folder, *options], cwd=ROOT, env=env,
+                            user=USER.pw_uid, group=USER.pw_gid,
+                            extra_groups=os.getgrouplist(USER.pw_name, USER.pw_gid), start_new_session=True)
+
+
+def end_take(take):
+    os.killpg(take.pid, signal.SIGINT)  # like Ctrl+C: the assistant saves the take and exits
+    take.wait()
+    print("=== Take saved. Press the button to start the next one. ===", flush=True)
+
+
+if __name__ == "__main__":
+    options = sys.argv[1:] or ["--speaker", "silent"]
+    chip = gpiod.Chip(GPIO_CHIP)  # kept open as long as the line is used
+    line = chip.get_line(BUTTON_LINE)
+    try:
+        line.request(consumer="cooking-demo", type=gpiod.LINE_REQ_DIR_IN, flags=gpiod.LINE_REQ_FLAG_BIAS_PULL_UP)
+    except OSError:
+        sys.exit("The button is in use. Is the SDP recorder still running?  sudo systemctl stop sdp-recorder")
+    remote = threading.Event()
+    signal.signal(signal.SIGUSR1, lambda *_: remote.set())
+    print("Ready. Press the button to start cooking.", flush=True)
+    take = None
+    try:
+        for _ in presses(line, remote):
+            if take is None or take.poll() is not None:
+                take = start_take(options)
+            else:
+                end_take(take)
+                take = None
+    except KeyboardInterrupt:
+        if take is not None and take.poll() is None:
+            end_take(take)
