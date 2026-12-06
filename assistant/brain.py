@@ -85,13 +85,23 @@ def grammar(*heads):
     return "root ::= (" + " | ".join(f'"{h}: "' for h in heads) + r") [^\n]+"
 
 
-def sentences(chunks):
-    """Turns streamed text into whole sentences, each yielded as soon as it ends."""
-    buf = ""
+def sentences(chunks, clause_words=4):
+    """Turns streamed text into pieces to say, each yielded as soon as it ends: whole sentences, except that the
+    first piece ends at a comma once it has clause_words words, so the voice starts before the first sentence is
+    written. Later pieces stay whole sentences, which sound smoother; they're ready in time anyway."""
+    buf, first = "", True
     for chunk in chunks:
         buf += chunk
+        if first and not SENTENCE_END.search(buf):
+            comma = next((m for m in re.finditer(r",\s+", buf) if len(buf[:m.start()].split()) >= clause_words), None)
+            if comma:
+                yield buf[:comma.start() + 1]
+                buf, first = buf[comma.end():], False
         *done, buf = SENTENCE_END.split(buf)
-        yield from (s for s in done if s.strip())
+        for s in done:
+            if s.strip():
+                first = False
+                yield s
     if buf.strip():
         yield buf.strip()
 
@@ -317,6 +327,11 @@ class Brain:
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
             seen = look(question)
             timing["look_end"] = time.perf_counter()
+            if re.match(r"(yes|no)\b", seen.lower()):  # a yes/no is the answer: no second LLM pass (~3.5 s on the board)
+                answer = seen if len(seen.split()) > 1 else f"{seen.strip(' .!').capitalize()}, from what I can see."
+                self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + answer}]
+                yield answer
+                return
             messages += [{"role": "assistant", "content": f"LOOK: {question}"},
                          {"role": "user", "content": f"CAMERA: {seen}"}]
             stream, head = self.chat(messages, grammar("SAY"), timing), ""
@@ -331,6 +346,11 @@ class Brain:
 
 if __name__ == "__main__":
     assert list(sentences(["Stir it. Then ", "wait! Done"])) == ["Stir it.", "Then wait!", "Done"]
+    assert list(sentences(["Heat the oil in a pan, ", "then add the eggs. Done."])) == [
+        "Heat the oil in a pan,", "then add the eggs.", "Done."]  # the first piece ends at the comma
+    assert list(sentences(["Yes, add milk. Then stir."])) == ["Yes, add milk.", "Then stir."]  # too short to split
+    assert list(sentences(["Yes, add 2 tablespoons of milk, ", "then whisk. One two three four, five."])) == [
+        "Yes, add 2 tablespoons of milk,", "then whisk.", "One two three four, five."]  # only the first piece
     assert grammar("LOOK", "SAY") == r'root ::= ("LOOK: " | "SAY: ") [^\n]+'
     brain, t = Brain(live=False), {}
     no_camera = lambda q: (_ for _ in ()).throw(AssertionError("must not look"))
@@ -391,6 +411,11 @@ if __name__ == "__main__":
     brain.chat, asked = lambda *a: next(replies), []
     said = list(brain.handle("is the water boiling", lambda q: asked.append(q) or "Big bubbles.", {}))
     assert said == ["Let me take a look.", "Yes, it's boiling."] and asked == ["Is it boiling?"], (said, asked)
+    brain = Brain(live=False)  # a yes/no from the camera is said as it is, without asking the LLM again
+    replies = iter([iter(["LOOK: Are the whites set?"])])
+    brain.chat = lambda *a: next(replies)
+    said = list(brain.handle("are my eggs done", lambda q: "Yes.", {}))
+    assert said == ["Let me take a look.", "Yes, from what I can see."], said
     print("brain self-check ok")
 
     if "--live" in sys.argv:
