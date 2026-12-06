@@ -77,7 +77,8 @@ def start_take(options):
     print(f"\n=== Starting a take (saved in {folder}). Press the button again to end it. ===", flush=True)
     env = {"HOME": USER.pw_dir, "USER": USER.pw_name, "PATH": os.environ["PATH"],
            "XDG_RUNTIME_DIR": f"/run/user/{USER.pw_uid}"}  # where the user's audio server is
-    return subprocess.Popen([f"{ROOT}/assistant/start.sh", "--save", folder, *options], cwd=ROOT, env=env,
+    tag = ["--tag", f"demo/{os.path.basename(folder)}"]  # its turns in results/logs/turns.csv, apart from benchmarks
+    return subprocess.Popen([f"{ROOT}/assistant/start.sh", "--save", folder, *tag, *options], cwd=ROOT, env=env,
                             user=USER.pw_uid, group=USER.pw_gid,
                             extra_groups=os.getgrouplist(USER.pw_name, USER.pw_gid), start_new_session=True)
 

@@ -59,6 +59,7 @@ COMMANDS = [
     (re.compile(r"\b(ingredients|what do i need)\b"), "ingredients"),
 ]
 RECIPES = json.load(open(RECIPES_PATH))
+YES_NO_QUESTION = re.compile(r"^(is|are|am|do|does|did|can|could|should|will|would|was|were|has|have)\b")
 UNITS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600}
 NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
                 "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30,
@@ -129,9 +130,15 @@ class Brain:
                     timing["fast_path"] = "pick_recipe"
                     yield from self.start(recipe)
                     return
-        # a short utterance with a command word is a command; longer ones ("what's next for the sauce?")
-        # go to the LLM. Upgrade to an intent classifier only if the fast path misfires in testing.
-        if self.recipe and len(words.split()) <= 4:
+        # a short utterance with a command word is a command, unless it's a yes/no question ("are my eggs done?")
+        command = len(words.split()) <= 4 and not YES_NO_QUESTION.match(words) and any(p.search(words) for p, _ in COMMANDS)
+        if not self.recipe and command:
+            timing["fast_path"] = "no_recipe"  # "next" with no recipe: don't let the LLM make up steps
+            yield f"We haven't picked a recipe yet. Say, for example: let's make {self.recipes[-1]['title']}."
+            return
+        # longer utterances ("what's next for the sauce?") go to the LLM. Upgrade to an intent classifier only if the
+        # fast path misfires in testing.
+        if self.recipe and command:
             for pattern, action in COMMANDS:
                 if pattern.search(words):
                     timing["fast_path"] = action
@@ -258,7 +265,8 @@ class Brain:
             lines.append(
                 "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
                 "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of "
-                "at most 8 words. After a look you get \"CAMERA: \" with what it saw; then reply with SAY.")
+                "at most 8 words. After a look you get \"CAMERA: \" with what it saw; then reply with SAY. If it means "
+                "something isn't right yet, say briefly what and what to do.")
         lines += [
             "Examples:",
             "Cook: Let's make chicken curry. -> RECIPE: chicken curry",
@@ -269,13 +277,15 @@ class Brain:
         ]
         if self.camera:
             lines.append("Cook: Is the butter foaming yet? -> LOOK: Is the butter foaming?")
+            lines.append("Cook: Did I do it right? -> LOOK: Are the eggs set at the edges?")
         if self.recipe:
             lines.append(f"The cook is making {self.recipe['title']}. Ingredients: {', '.join(self.recipe['ingredients'])}.")
             lines += [f"Step {i + 1}: {s}" for i, s in enumerate(self.recipe["steps"])]
             lines.append(f"They are on step {self.step + 1}.")  # last, so the cached prompt prefix survives step changes
         else:
             lines.append("No recipe is chosen yet. Saved recipes: " + ", ".join(r["title"] for r in self.recipes)
-                         + ". Any other dish is fine too.")
+                         + ". Any other dish is fine too. If the cook asks about steps or amounts, ask which dish "
+                         "they want to make instead of guessing.")
         return "\n".join(lines)
 
     def post(self, body):
@@ -327,8 +337,10 @@ class Brain:
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
             seen = look(question)
             timing["look_end"] = time.perf_counter()
-            if re.match(r"(yes|no)\b", seen.lower()):  # a yes/no is the answer: no second LLM pass (~3.5 s on the board)
-                answer = seen if len(seen.split()) > 1 else f"{seen.strip(' .!').capitalize()}, from what I can see."
+            if re.match(r"yes\b", seen.lower()):  # a yes is the answer: no second LLM pass (~3.5 s on the board)
+                # a bare yes repeats what was checked: the cook didn't hear the camera question. A no goes on to the
+                # LLM, which says briefly what isn't right yet and what to do.
+                answer = seen if len(seen.split()) > 1 else f"{question} {seen.strip(' .!').capitalize()}, from what I can see."
                 self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + answer}]
                 yield answer
                 return
@@ -357,6 +369,8 @@ if __name__ == "__main__":
     assert list(brain.handle("let's make pancakes", no_camera, t))[-1].startswith("Step 1.")
     assert list(brain.handle("next", no_camera, t)) == [brain.say_step()] and brain.step == 1
     assert list(brain.handle("go back", no_camera, t)) and brain.step == 0
+    brain.chat = lambda *a: iter(["SAY: Almost."])
+    assert list(brain.handle("Are we done?", no_camera, {})) == ["Almost."] and brain.step == 0  # a question, not "next"
 
     assert duration("set a timer for 2 minutes") == 120 and duration("twenty seconds") == 20
     assert duration("1 minute and 30 seconds") == 90 and duration("half a minute") == 30 and duration("an hour") == 3600
@@ -415,7 +429,15 @@ if __name__ == "__main__":
     replies = iter([iter(["LOOK: Are the whites set?"])])
     brain.chat = lambda *a: next(replies)
     said = list(brain.handle("are my eggs done", lambda q: "Yes.", {}))
-    assert said == ["Let me take a look.", "Yes, from what I can see."], said
+    assert said == ["Let me take a look.", "Are the whites set? Yes, from what I can see."], said
+    brain = Brain(live=False)  # a no goes back to the LLM for a short reason and what to do
+    replies = iter([iter(["LOOK: Are the whites set?"]), iter(["SAY: Not yet, the whites look clear. Cover the pan."])])
+    brain.chat = lambda *a: next(replies)
+    said = list(brain.handle("are my eggs done", lambda q: "No.", {}))
+    assert said == ["Let me take a look.", "Not yet, the whites look clear.", "Cover the pan."], said
+    brain = Brain(live=False)  # no recipe yet: a command asks for a dish instead of letting the LLM invent steps
+    assert list(brain.handle("Next.", no_camera, t := {})) == [
+        "We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."] and t["fast_path"] == "no_recipe"
     print("brain self-check ok")
 
     if "--live" in sys.argv:
