@@ -13,4 +13,4 @@ if [ "$(cat $hdmi)" != connected ]; then
   xrandr --output HDMI-1 --auto
 fi
 exec gnome-terminal --full-screen --zoom=1.5 --title="Cooking assistant" -- \
-  bash -c 'tail -n 40 -F ~/demo/demo-log.txt 2>/dev/null | grep --line-buffered -v -E "MESA|driver name"'
+  bash -c "tail -n 40 -F ~/demo/demo-log.txt 2>/dev/null | grep --line-buffered -P '^(\\x1b\\[2J\\x1b\\[H)?(you>|bot>|===|Listening|Ready)' | sed -u 's/^you>/\\nyou>/'"

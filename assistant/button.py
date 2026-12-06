@@ -78,7 +78,8 @@ def presses(line, remote):
 
 def start_take(options):
     folder = f"{USER.pw_dir}/demo/take-{time.strftime('%m%d-%H%M%S')}"
-    print(f"\n=== Starting a take (saved in {folder}). Press the button again to end it. ===", flush=True)
+    # the screen escape at the start clears the monitor, so each take shows only its own conversation
+    print(f"\033[2J\033[H=== New take (saved in {folder}). Press the button again to end it. ===", flush=True)
     env = {"HOME": USER.pw_dir, "USER": USER.pw_name, "PATH": os.environ["PATH"],
            "XDG_RUNTIME_DIR": f"/run/user/{USER.pw_uid}"}  # where the user's audio server is
     tag = ["--tag", f"demo/{os.path.basename(folder)}"]  # its turns in results/logs/turns.csv, apart from benchmarks

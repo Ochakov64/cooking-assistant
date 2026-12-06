@@ -36,7 +36,9 @@ sudo sh -c "TERM=linux setterm --blank 0 --powerdown 0 --cursor off > $tty < $tt
 mkdir -p ~/demo
 (setsid assistant/demo.sh --speaker silent --crop 180,440,0,40 --mic plughw:CARD=EarPods,DEV=0 \
   > ~/demo/demo-log.txt 2>&1 &)
-sudo setsid sh -c "tail -n +1 -F $HOME/demo/demo-log.txt 2>/dev/null | grep --line-buffered -v -E 'MESA|driver name' > $tty" \
+# only the conversation on screen (what was said, the answers, take start and end); every line is still in each
+# take's log.txt
+sudo setsid sh -c "tail -n +1 -F $HOME/demo/demo-log.txt 2>/dev/null | grep --line-buffered -P '^(\\x1b\\[2J\\x1b\\[H)?(you>|bot>|===|Listening|Ready)' | sed -u 's/^you>/\\nyou>/' > $tty" \
   < /dev/null > /dev/null 2>&1 &
 echo "Filming mode on: the monitor shows the assistant, the button starts and ends takes."
 echo "Back to the desktop: assistant/console.sh off"
