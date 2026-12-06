@@ -1,5 +1,6 @@
 r"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
+The board's LED shows the state: solid blue = ready for a press, blinking red = a take is running.
 Run it through assistant/demo.sh: that pauses the SDP rig's recorder if it is installed (it uses the same button)
 and runs this as root, which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
 (the EarPods mic) and the GPU. A remote press: sudo pkill -USR1 -f '^\.venv/bin/python -u assistant/button.py'
@@ -17,6 +18,7 @@ import time
 import gpiod  # libgpiod 1.6, Ubuntu's python3-libgpiod
 
 GPIO_CHIP, BUTTON_LINE = "f100000.pinctrl", 25  # header pin 15
+LEDS = "/sys/class/leds"  # the board's RGB LED: red, green, blue
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 USER = pwd.getpwuid(os.stat(ROOT).st_uid)
 
@@ -31,6 +33,31 @@ def is_pressed(line):
     return line.get_value() == 0
 
 
+def led(color, mode):
+    """mode: "on", "off" or "blink" (1 Hz, the kernel's timer trigger). A missing LED never stops the demo."""
+    try:
+        with open(f"{LEDS}/{color}/trigger", "w") as f:
+            f.write("timer" if mode == "blink" else "none")
+        if mode != "blink":
+            with open(f"{LEDS}/{color}/brightness", "w") as f:
+                f.write("511" if mode == "on" else "0")
+    except OSError as e:
+        print(f"     [LED {color}: {e}]", flush=True)
+
+
+def show(state):
+    """ready: solid blue; cooking: blinking red; off: back to the system's green heartbeat."""
+    led("green", "off")
+    led("red", "blink" if state == "cooking" else "off")
+    led("blue", "on" if state == "ready" else "off")
+    if state == "off":
+        try:
+            with open(f"{LEDS}/green/trigger", "w") as f:
+                f.write("heartbeat")
+        except OSError:
+            pass
+
+
 def presses(line, remote):
     """Yields once per press (at most one a second), or per SIGUSR1."""
     was, last = is_pressed(line), 0.0
@@ -39,6 +66,7 @@ def presses(line, remote):
         if remote.is_set() or (pressed and not was and time.monotonic() - last > 1.0):
             remote.clear()
             last = time.monotonic()
+            print(f"     [button pressed {time.strftime('%H:%M:%S')}]", flush=True)
             yield
         was = pressed
         time.sleep(0.02)
@@ -72,14 +100,19 @@ if __name__ == "__main__":
     signal.signal(signal.SIGUSR1, lambda *_: remote.set())
     signal.signal(signal.SIGINT, signal.default_int_handler)  # Ctrl+C works even if started with it ignored
     print("Ready. Press the button to start cooking.", flush=True)
+    show("ready")
     take = None
     try:
         for _ in presses(line, remote):
             if take is None or take.poll() is not None:
+                show("cooking")
                 take = start_take(options)
             else:
                 end_take(take)
                 take = None
+                show("ready")
     except KeyboardInterrupt:
         if take is not None and take.poll() is None:
             end_take(take)
+    finally:
+        show("off")

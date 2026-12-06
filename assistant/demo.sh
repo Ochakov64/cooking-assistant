@@ -5,4 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sudo systemctl stop sdp-recorder 2>/dev/null || true
+sudo modprobe ledtrig-timer 2>/dev/null || true  # the LED's blink (solid blue = ready, blinking red = a take)
 exec sudo .venv/bin/python -u assistant/button.py "$@"
