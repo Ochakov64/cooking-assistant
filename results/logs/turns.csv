@@ -1672,3 +1672,9 @@ when,tag,input,speech_s,heard,route,stt_s,first_token_s,look_s,first_sentence_s,
 2026-12-05 22:12:30,mac-prompt3-Q4_0-imat/Tessa,24,1.81,Do these look golden brown?,look,0.46,0.51,0.08,0.52,0.58,0.81,"Let me take a look. Are the pancakes golden brown? Yes, from what I can see."
 2026-12-05 22:12:31,mac-prompt3-Q4_0-imat/Tessa,25,1.36,Ingredients please.,ingredients,0.44,,,0.44,0.81,0.81,"You need 1 cup of flour, 1 egg, 1 cup of milk, 1 tablespoon of sugar, 2 teaspoons of baking powder, a pinch of salt, butter for the pan."
 2026-12-05 22:12:31,mac-prompt3-Q4_0-imat/Tessa,26,0.98,Say that again.,repeat,0.44,,,0.44,0.68,0.68,Step 2. Add 1 egg and 1 cup of milk and whisk until just combined. A few lumps are fine.
+2026-12-06 04:07:20,demo/take-1206-040700,mic,0.43,Hello?,llm,0.59,7.44,,8.31,9.51,11.84,Hello! What would you like to cook today?
+2026-12-06 04:07:56,demo/take-1206-040700,mic,1.45,How many eggs do I need?,llm,0.64,1.75,,3.89,5.60,9.17,"Let me know which dish you're making, and I'll tell you the egg count."
+2026-12-06 04:08:18,demo/take-1206-040700,mic,1.83,Is this correct what I'm doing?,look,0.60,1.94,5.84,2.31,3.35,16.49,Let me take a look. The egg white isn't set. Let it cook a bit longer.
+2026-12-06 04:08:31,demo/take-1206-040700,mic,0.59,Next.,no_recipe,0.59,,,0.59,1.21,5.76,"We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."
+2026-12-06 04:08:46,demo/take-1206-040700,mic,1.64,I also found tomatoes.,llm,0.59,1.66,,4.16,5.47,10.35,You can make a tomato-based dish with the eggs. Would you like to try tomato scrambled eggs?
+2026-12-06 04:08:54,demo/take-1206-040700,mic,0.62,Next.,no_recipe,0.56,,,0.56,1.21,5.75,"We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."
