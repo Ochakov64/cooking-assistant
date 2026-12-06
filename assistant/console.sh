@@ -32,7 +32,7 @@ sudo chvt 1
 # console take-over"); until then fonts can't load and the monitor shows nothing.
 sudo python3 -c 'import os; fd = os.open("'$tty'", os.O_RDWR); os.write(fd, b"\033[2J\033[H"); os.close(fd)'
 sudo setfont -C $tty /usr/share/consolefonts/Lat15-TerminusBold32x16.psf.gz
-sudo sh -c "setterm --blank 0 --powerdown 0 --cursor off > $tty < $tty; clear > $tty"
+sudo sh -c "TERM=linux setterm --blank 0 --powerdown 0 --cursor off > $tty < $tty; printf '\033[2J\033[H' > $tty"
 mkdir -p ~/demo
 (setsid assistant/demo.sh --speaker silent --crop 180,440,0,40 --mic plughw:CARD=EarPods,DEV=0 \
   > ~/demo/demo-log.txt 2>&1 &)
