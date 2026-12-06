@@ -28,6 +28,9 @@ sudo systemctl stop gdm
 hdmi=/sys/class/drm/card0-HDMI-A-1/status
 [ "$(cat $hdmi)" = connected ] || sudo sh -c "echo on > $hdmi"  # this board misses a monitor plugged in after boot
 sudo chvt 1
+# The kernel attaches the console to the HDMI screen only once something is written to it ("fbcon: Deferring
+# console take-over"); until then fonts can't load and the monitor shows nothing.
+sudo python3 -c 'import os; fd = os.open("'$tty'", os.O_RDWR); os.write(fd, b"\033[2J\033[H"); os.close(fd)'
 sudo setfont -C $tty /usr/share/consolefonts/Lat15-TerminusBold32x16.psf.gz
 sudo sh -c "setterm --blank 0 --powerdown 0 --cursor off > $tty < $tty; clear > $tty"
 mkdir -p ~/demo
