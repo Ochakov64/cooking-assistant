@@ -67,8 +67,8 @@ quantization/quantize.sh    # Qwen3-4B -> 8-bit, 4-bit and calibrated 4-bit; Par
 assistant/start.sh          # starts the brain and vision servers, then the assistant
 ```
 
-- **Filmed demo:** `assistant/demo.sh`. The board's button (40-pin header pin 15, shared with the SDP rig, whose
-  recorder it pauses until the next reboot) starts and ends each take. A take is saved in `~/demo/take-<date-time>`:
+- **Filmed demo:** `assistant/demo.sh`. The board's button (40-pin header pin 15) starts and ends each take; if the
+  SDP rig's recorder is installed, which uses the same button, it's paused until the next reboot. A take is saved in `~/demo/take-<date-time>`:
   `mic.wav` (everything the mic heard), `voice.wav` (the assistant's voice on the same timeline), one WAV per
   sentence and `voice.srt` (subtitles). Sync `mic.wav` to the camera's sound in the video editor; `voice.wav` then
   lines up with it (`assistant/session.py`).

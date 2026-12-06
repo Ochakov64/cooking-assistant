@@ -1,7 +1,7 @@
 r"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
-Run it through assistant/demo.sh: that pauses the SDP recorder, which owns this button, and runs this as root,
-which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
+Run it through assistant/demo.sh: that pauses the SDP rig's recorder if it is installed (it uses the same button)
+and runs this as root, which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
 (the EarPods mic) and the GPU. A remote press: sudo pkill -USR1 -f '^\.venv/bin/python -u assistant/button.py'
 
 usage: assistant/demo.sh [main.py options]       default: --speaker silent
