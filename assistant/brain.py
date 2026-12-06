@@ -25,6 +25,15 @@ RECIPE_SCHEMA = {"type": "object", "required": ["ingredients", "steps"], "proper
     "ingredients": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 12},
     "steps": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 8}}}
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+ADD_EXAMPLE = [  # one worked example: small models copy a shown answer far better than they follow a description
+    {"role": "user", "content": "The cook is making pasta. Ingredients: 200 grams of spaghetti, salt.\n"
+     "Step 1: Bring a large pot of salted water to a boil.\nStep 2: Add the spaghetti and cook for about 9 minutes.\n"
+     "Step 3: Drain the spaghetti and serve.\nThey are on step 1. The cook said: \"I've got garlic and parmesan.\""},
+    {"role": "assistant", "content": json.dumps({"additions": [
+        {"ingredients": "garlic", "after_step": 2,
+         "step": "While it cooks, fry 2 sliced garlic cloves in a little oil on low heat for 2 minutes, until pale golden."},
+        {"ingredients": "parmesan", "after_step": 3, "step": "Toss the spaghetti with the garlic and grate parmesan over it."}]})},
+]
 HAVE = re.compile(r"\bi (also )?have\b|\bi've (also )?got\b|\bi (also )?got\b")  # "I also have tomatoes"
 
 
@@ -132,23 +141,25 @@ class Brain:
         """The cook says what else they have: the LLM works it into the rest of the recipe as new steps, after the
         one they're on. The recipe book isn't changed. Returns what to tell the cook, or None if nothing was new."""
         steps, first = self.recipe["steps"], self.step + 1
+        rules = ("Work the extra ingredients the cook says they have into the rest of the recipe. For each ingredient, "
+                 "or group that goes in together, give the step it goes right after and one short spoken instruction "
+                 "about only the new ingredient, with the heat, the time, and how it looks when done. Put each where a "
+                 "cook would: vegetables before the main ingredient, cheese and herbs near the end but before serving. "
+                 "Never repeat or contradict an existing step. If they named no new ingredient, give no additions.")
         prompt = (f"The cook is making {self.recipe['title']}. Ingredients: {', '.join(self.recipe['ingredients'])}.\n"
                   + "\n".join(f"Step {i + 1}: {s}" for i, s in enumerate(steps))
-                  + f"\nThey are on step {first}. The cook said: \"{text}\"\n"
-                  "Work the extra ingredients they say they have into the rest of this recipe. For each ingredient, or "
-                  f"group of ingredients that go in together, give the step it goes right after (from {first} to "
-                  f"{len(steps)}) and one short spoken instruction for it that says the heat, the time, and how it "
-                  "looks when it is done. Put each where a cook would: vegetables usually before the main ingredient, "
-                  "cheese and herbs near the end. Write only about the new ingredients: never repeat an existing step "
-                  "or contradict one (if it says not to stir, don't stir). Leave out ingredients the recipe already "
-                  "has. If they named no new ingredient, give no additions.")
-        body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 300, "temperature": 0,
+                  + f"\nThey are on step {first}. The cook said: \"{text}\"")
+        body = {"messages": [{"role": "system", "content": rules}, *ADD_EXAMPLE, {"role": "user", "content": prompt}],
+                "max_tokens": 300, "temperature": 0,
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"schema": additions_schema(first, len(steps))}}}
         with self.post(body) as response:
             additions = json.loads(json.load(response)["choices"][0]["message"]["content"])["additions"]
-        for a in additions:
-            a["step"] = re.sub(r"^\s*step \d+\s*[:.]\s*", "", a["step"], flags=re.IGNORECASE)  # not a copied "Step 3:"
+        for a in additions:  # drop any existing step it copied in, and a copied "Step 3:"
+            for old in steps:
+                a["step"] = a["step"].replace(old, "")
+            a["step"] = re.sub(r"^\s*step \d+\s*[:.]\s*", "", a["step"].strip(), flags=re.IGNORECASE)
+        additions = [a for a in additions if a["step"]]
         if not additions:
             return None
         new = insert_steps(steps, additions, first)
