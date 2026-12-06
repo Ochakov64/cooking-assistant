@@ -34,7 +34,7 @@ ADD_EXAMPLE = [  # one worked example: small models copy a shown answer far bett
          "step": "While it cooks, fry 2 sliced garlic cloves in a little oil on low heat for 2 minutes, until pale golden."},
         {"ingredients": "parmesan", "after_step": 3, "step": "Toss the spaghetti with the garlic and grate parmesan over it."}]})},
 ]
-HAVE = re.compile(r"\bi (also )?have\b|\bi've (also )?got\b|\bi (also )?got\b")  # "I also have tomatoes"
+HAVE = re.compile(r"\bi (also )?(have|got|found)\b|\bi've (also )?(got|found)\b")  # "I also have tomatoes"
 
 
 def additions_schema(first, last):
@@ -418,6 +418,7 @@ if __name__ == "__main__":
     assert list(brain.handle("next", no_camera, {})) == ["Step 2. " + book_steps[1]]
     brain.chat = lambda *a: iter(["SAY: Only if you like."])  # a question with "I have" stays a question
     assert list(brain.handle("Do I have to flip them?", no_camera, {})) == ["Only if you like."]
+    assert HAVE.search("i also found tomatoes") and HAVE.search("i've got cheese") and not HAVE.search("do i flip")
     assert list(brain.handle("how long do I cook the sunny side eggs?", no_camera, {})) == ["Only if you like."]  # no restart
 
     brain = Brain(live=False)  # a look: the filler is said first, then the answer built on what the camera saw

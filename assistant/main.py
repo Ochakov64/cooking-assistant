@@ -76,6 +76,8 @@ def main():
         from camera import Camera  # GStreamer + the Qualcomm camera stack: only on the board
         camera = Camera(args.camera)
     brain = Brain(camera=not args.no_camera)
+    if not args.replay:
+        brain.warm_up()  # the first question of a session only pays for its own words, not the whole system prompt
     if args.replay:
         source = replay(args.replay)
     else:
