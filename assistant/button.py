@@ -114,7 +114,9 @@ def end_take(take):
 
 
 if __name__ == "__main__":
-    options = sys.argv[1:] or ["--speaker", "silent"]
+    # --crop: where the pan is in the frame for the camera mount of 2026-12-06 (re-measure if the camera moves:
+    # assistant/camera.py saves /dev/shm/frame.jpg)
+    options = sys.argv[1:] or ["--speaker", "silent", "--crop", "180,440,0,40"]
     chip = gpiod.Chip(GPIO_CHIP)  # kept open as long as the line is used
     line = chip.get_line(BUTTON_LINE)
     try:

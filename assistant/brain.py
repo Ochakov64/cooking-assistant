@@ -59,6 +59,12 @@ COMMANDS = [
     (re.compile(r"\b(ingredients|what do i need)\b"), "ingredients"),
 ]
 RECIPES = json.load(open(RECIPES_PATH))
+# "is this correct?", "am I doing it right?", "are my eggs done?": only the camera can answer these
+CHECK = re.compile(r"\b(am i|are we) doing (it|this|that|ok|okay|good|well|right|correctly)|"
+                   r"\b(is|does) (this|it|that) (look )?(correct|right|ok|okay|good|done|ready)\b(?! to\b)|"
+                   r"\b(did i do|have i done) (it|this|that) (right|correctly|ok|okay)\b|"
+                   r"\b(is|are) (my|the) [a-z ]{0,20}(done|ready|cooked|set)\b|"
+                   r"\bhow (it|this|they) should look\b|\bcorrect what i'?m doing\b")
 YES_NO_QUESTION = re.compile(r"^(is|are|am|do|does|did|can|could|should|will|would|was|were|has|have)\b")
 UNITS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600}
 NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -146,6 +152,13 @@ class Brain:
                     timing["fast_path"] = action
                     yield self.command(action)
                     return
+        if self.camera and CHECK.search(words):
+            if not self.recipe:
+                timing["fast_path"] = "no_recipe"  # "is this right?" means nothing without a recipe to check against
+                yield f"I can check once we've picked a recipe. Say, for example: let's make {self.recipes[-1]['title']}."
+                return
+            yield from self.ask_llm(text, look, timing, heads=("LOOK",))  # the brain must look, not guess
+            return
         if self.recipe and HAVE.search(words) and not text.strip().endswith("?"):
             timing["fast_path"] = "add_ingredients"
             yield "Good, let me work that into the recipe."
@@ -281,7 +294,6 @@ class Brain:
         ]
         if self.camera:
             lines.append("Cook: Is the butter foaming yet? -> LOOK: Is the butter foaming?")
-            lines.append("Cook: Did I do it right? -> LOOK: Are the eggs set at the edges?")
         if self.recipe:
             lines.append(f"The cook is making {self.recipe['title']}. Ingredients: {', '.join(self.recipe['ingredients'])}.")
             lines += [f"Step {i + 1}: {s}" for i, s in enumerate(self.recipe["steps"])]
@@ -318,11 +330,12 @@ class Brain:
                     timing.setdefault("llm_first_token", time.perf_counter())
                     yield delta
 
-    def ask_llm(self, text, look, timing):
+    def ask_llm(self, text, look, timing, heads=None):
         messages = [{"role": "system", "content": self.system_prompt()}, *self.history[-6:],
                     {"role": "user", "content": text}]
-        stream, head = self.chat(messages, grammar(*self.heads), timing), ""
-        while not head.startswith(tuple(h + ": " for h in self.heads)):
+        heads = heads or self.heads
+        stream, head = self.chat(messages, grammar(*heads), timing), ""
+        while not head.startswith(tuple(h + ": " for h in heads)):
             head += next(stream)
         if head.startswith("RECIPE: "):
             dish = (head + "".join(stream))[len("RECIPE: "):].strip(" .").lower()
@@ -432,9 +445,21 @@ if __name__ == "__main__":
     seen = []  # the brain judges from the camera's description, which it gets as CAMERA:
     brain.chat = lambda messages, *a: seen.append(messages[-1]["content"]) or next(replies)
     replies = iter([iter(["LOOK: Are the whites set?"]), iter(["SAY: The egg is still whole. Crack it into a bowl first."])])
-    said = list(brain.handle("are my eggs done", lambda q: "The pan contains an egg. The egg is brown and raw.", {}))
+    said = list(brain.handle("what do the eggs look like now", lambda q: "The pan contains an egg. The egg is brown and raw.", {}))
     assert said == ["Let me take a look.", "The egg is still whole.", "Crack it into a bowl first."], said
     assert seen[-1] == "CAMERA: The pan contains an egg. The egg is brown and raw.", seen
+    for q in ["Is this correct what I'm doing?", "Am I doing it right?", "Are my eggs done?", "Is this how it should look?",
+              "Did I do it correctly?", "Does this look good?"]:
+        assert CHECK.search(q.lower()), q
+    for q in ["Is it ok to use butter instead?", "How long do I cook the eggs?", "Can I add cheese to the eggs?"]:
+        assert not CHECK.search(q.lower()), q
+    brain = Brain(live=False)  # a check with no recipe asks for one; with a recipe it must look
+    assert list(brain.handle("Is this correct what I'm doing?", no_camera, {}))[0].startswith("I can check once")
+    list(brain.handle("let's make sunny side up eggs", no_camera, {}))
+    grammars = []
+    brain.chat = lambda messages, g, t: grammars.append(g) or iter(["LOOK: Is the egg in the pan?"] if len(grammars) == 1 else ["SAY: Crack it first."])
+    assert list(brain.handle("Is this correct what I'm doing?", lambda q: "An egg in its shell.", {}))[-1] == "Crack it first."
+    assert grammars[0] == grammar("LOOK"), grammars
     brain = Brain(live=False)  # no recipe yet: a command asks for a dish instead of letting the LLM invent steps
     assert list(brain.handle("Next.", no_camera, t := {})) == [
         "We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."] and t["fast_path"] == "no_recipe"

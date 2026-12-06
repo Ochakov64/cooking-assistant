@@ -15,7 +15,8 @@ gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402
 
 # 2 frames per second is plenty for questions about food, and keeps JPEG encoding off the CPU's back.
-PIPELINE = ("{source} ! videorate drop-only=true max-rate=2 ! videoconvert ! jpegenc quality=85 ! "
+PIPELINE = ("{source} ! videorate drop-only=true max-rate=2 ! videoconvert ! "
+            "videocrop left={crop[0]} right={crop[1]} top={crop[2]} bottom={crop[3]} ! jpegenc quality=85 ! "
             "appsink name=sink max-buffers=1 drop=true sync=false")
 # This board's camera stack only offers 14 fps (15 and 30 fail to link at any size, tested 2026-12-04).
 CAMERA = "qtiqmmfsrc camera={id} ! video/x-raw,format=NV12,width=1280,height=720,framerate=14/1"
@@ -23,9 +24,12 @@ TEST = "videotestsrc is-live=true ! video/x-raw,format=NV12,width=1280,height=72
 
 
 class Camera:
-    def __init__(self, camera_id=0, test=False):
+    def __init__(self, camera_id=0, test=False, crop=(0, 0, 0, 0)):
+        """crop: pixels cut off the left, right, top and bottom, so the vision model sees just the pan. A closer view
+        gave it more detail ("an egg, which is brown and has a hard shell") and took 4 s instead of 7."""
         Gst.init(None)
-        self.pipe = Gst.parse_launch(PIPELINE.format(source=TEST if test else CAMERA.format(id=camera_id)))
+        source = TEST if test else CAMERA.format(id=camera_id)
+        self.pipe = Gst.parse_launch(PIPELINE.format(source=source, crop=crop))
         self.sink = self.pipe.get_by_name("sink")
         if self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise RuntimeError("camera pipeline would not start (is the SDP recorder recording?)")

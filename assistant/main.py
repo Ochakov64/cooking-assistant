@@ -58,6 +58,7 @@ def main():
     p.add_argument("--mic", default="default")
     p.add_argument("--speaker", default="default")
     p.add_argument("--camera", type=int, default=0)
+    p.add_argument("--crop", default="0,0,0,0", help="pixels cut off the camera frame: left,right,top,bottom")
     p.add_argument("--no-camera", action="store_true")
     p.add_argument("--replay", nargs="+")
     p.add_argument("--frames")
@@ -74,7 +75,7 @@ def main():
     camera = None
     if not args.no_camera and not args.frames:
         from camera import Camera  # GStreamer + the Qualcomm camera stack: only on the board
-        camera = Camera(args.camera)
+        camera = Camera(args.camera, crop=tuple(int(c) for c in args.crop.split(",")))
     brain = Brain(camera=not args.no_camera)
     if not args.replay:
         brain.warm_up()  # the first question of a session only pays for its own words, not the whole system prompt
