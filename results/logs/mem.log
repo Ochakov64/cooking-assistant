@@ -29,3 +29,11 @@ main.py (Rishi) peak RAM 1299092 KB
 -m models/llm/Qwen3-4B-Q4_0-imat.gguf                        peak RAM  4732 MB   peak GPU     6 MB
                total        used        free      shared  buff/cache   available
 Mem:            7284        5542        1376           7         544        1742
+brain fast-Q4_0-imat (speed-ups, brain context 2048)
+main.py (Samantha) peak RAM 1269744 KB
+main.py (Rishi) peak RAM 1265604 KB
+== 2026-12-06 02:10:41
+-m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf         peak RAM   315 MB   peak GPU  1033 MB
+-m models/llm/Qwen3-4B-Q4_0-imat.gguf                        peak RAM  4480 MB   peak GPU     6 MB
+               total        used        free      shared  buff/cache   available
+Mem:            7284        5412        1418           6         634        1872
