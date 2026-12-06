@@ -31,6 +31,8 @@ sudo chvt 1
 # The kernel attaches the console to the HDMI screen only once something is written to it ("fbcon: Deferring
 # console take-over"); until then fonts can't load and the monitor shows nothing.
 sudo python3 -c 'import os; fd = os.open("'$tty'", os.O_RDWR); os.write(fd, b"\033[2J\033[H"); os.close(fd)'
+# the screen attaches a moment later (after a boot it took long enough that loading the font straight away failed)
+for _ in $(seq 25); do grep -q "frame buffer" /sys/class/vtconsole/vtcon*/name 2>/dev/null && break; sleep 0.2; done
 sudo setfont -C $tty /usr/share/consolefonts/Lat15-TerminusBold32x16.psf.gz \
   || echo "big font not loaded (the console keeps its font); the demo runs anyway"
 sudo sh -c "TERM=linux setterm --blank 0 --powerdown 0 --cursor off > $tty < $tty; printf '\033[2J\033[H' > $tty"
