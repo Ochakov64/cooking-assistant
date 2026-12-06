@@ -138,13 +138,17 @@ class Brain:
                   "Work the extra ingredients they say they have into the rest of this recipe. For each ingredient, or "
                   f"group of ingredients that go in together, give the step it goes right after (from {first} to "
                   f"{len(steps)}) and one short spoken instruction for it that says the heat, the time, and how it "
-                  "looks when it is done. Leave out ingredients the recipe already has. If they named no new "
-                  "ingredient, give no additions.")
-        body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 300, "temperature": 0.3,
+                  "looks when it is done. Put each where a cook would: vegetables usually before the main ingredient, "
+                  "cheese and herbs near the end. Write only about the new ingredients: never repeat an existing step "
+                  "or contradict one (if it says not to stir, don't stir). Leave out ingredients the recipe already "
+                  "has. If they named no new ingredient, give no additions.")
+        body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 300, "temperature": 0,
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"schema": additions_schema(first, len(steps))}}}
         with self.post(body) as response:
             additions = json.loads(json.load(response)["choices"][0]["message"]["content"])["additions"]
+        for a in additions:
+            a["step"] = re.sub(r"^\s*step \d+\s*[:.]\s*", "", a["step"], flags=re.IGNORECASE)  # not a copied "Step 3:"
         if not additions:
             return None
         new = insert_steps(steps, additions, first)
