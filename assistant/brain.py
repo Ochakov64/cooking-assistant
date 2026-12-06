@@ -34,7 +34,7 @@ ADD_EXAMPLE = [  # one worked example: small models copy a shown answer far bett
          "step": "While it cooks, fry 2 sliced garlic cloves in a little oil on low heat for 2 minutes, until pale golden."},
         {"ingredients": "parmesan", "after_step": 3, "step": "Toss the spaghetti with the garlic and grate parmesan over it."}]})},
 ]
-HAVE = re.compile(r"\bi (also )?(have|got|found)\b|\bi've (also )?(got|found)\b")  # "I also have tomatoes"
+HAVE = re.compile(r"\bi (also )?(have|got|found)\b(?! to\b)|\bi've (also )?(got|found)\b")  # not "do I have to"
 
 
 def additions_schema(first, last):
@@ -59,12 +59,13 @@ COMMANDS = [
     (re.compile(r"\b(ingredients|what do i need)\b"), "ingredients"),
 ]
 RECIPES = json.load(open(RECIPES_PATH))
-# "is this correct?", "am I doing it right?", "are my eggs done?": only the camera can answer these
-CHECK = re.compile(r"\b(am i|are we) doing (it|this|that|ok|okay|good|well|right|correctly)|"
-                   r"\b(is|does) (this|it|that) (look )?(correct|right|ok|okay|good|done|ready)\b(?! to\b)|"
-                   r"\b(did i do|have i done) (it|this|that) (right|correctly|ok|okay)\b|"
-                   r"\b(is|are) (my|the) [a-z ]{0,20}(done|ready|cooked|set)\b|"
-                   r"\bhow (it|this|they) should look\b|\bcorrect what i'?m doing\b")
+# During a recipe, a question with one of these words gets a look: left to itself the LLM guessed ("Did I do the first
+# step correctly?" -> "Yes, you cracked the eggs correctly." without looking). Amount, time and substitution
+# questions don't need eyes. VERDICT questions need a recipe to compare with.
+LOOK_WORDS = re.compile(r"\b(correct|correctly|right|check|verify|done|ready|cooked|burnt|burned|burning|melted|melting|"
+                        r"boiling|hot|shimmer\w*|set|golden|brown|look|looks|see|liquid|enough)\b")
+NOT_LOOK = re.compile(r"\b(how much|how many|how long|instead|substitute|can i (use|add)|should i add|what can|why)\b")
+VERDICT = re.compile(r"\b(correct|correctly|right|check|verify)\b")
 # The check after a look runs as its own request with only the step in it: with the whole recipe in the prompt, the
 # brain repeated the step ("the white is set") instead of what the camera saw. "Watch for mistakes" is the cook's idea.
 CHECK_PROMPT = ("You check a cook's progress from what a camera sees in the pan. Cooks often skip steps or make "
@@ -158,19 +159,19 @@ class Brain:
                     timing["fast_path"] = action
                     yield self.command(action)
                     return
-        if self.camera and CHECK.search(words):
-            if not self.recipe:
+        if self.camera and LOOK_WORDS.search(words) and not NOT_LOOK.search(words):
+            if not self.recipe and VERDICT.search(words):
                 timing["fast_path"] = "no_recipe"  # "is this right?" means nothing without a recipe to check against
                 yield f"I can check once we've picked a recipe. Say, for example: let's make {self.recipes[-1]['title']}."
                 return
             yield from self.ask_llm(text, look, timing, heads=("LOOK",))  # the brain must look, not guess
             return
-        if self.recipe and HAVE.search(words) and not text.strip().endswith("?"):
+        if self.recipe and HAVE.search(words):  # also "I have tomatoes, what can I do with them?"
             timing["fast_path"] = "add_ingredients"
             yield "Good, let me work that into the recipe."
             said = self.add_ingredients(text)
             if said:
-                self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + said}]
+                self.remember(text, said)
                 yield said
                 return
         yield from self.ask_llm(text, look, timing)
@@ -287,7 +288,8 @@ class Brain:
             lines.append(
                 "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
                 "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of "
-                "at most 8 words.")
+                "at most 8 words. You can't see the stove unless you LOOK: never tell the cook that something is "
+                "done, ready or correct without looking.")
         lines += [
             "Examples:",
             "Cook: Let's make chicken curry. -> RECIPE: chicken curry",
@@ -337,7 +339,7 @@ class Brain:
                     yield delta
 
     def ask_llm(self, text, look, timing, heads=None):
-        messages = [{"role": "system", "content": self.system_prompt()}, *self.history[-6:],
+        messages = [{"role": "system", "content": self.system_prompt()}, *self.history,
                     {"role": "user", "content": text}]
         heads = heads or self.heads
         stream, head = self.chat(messages, grammar(*heads), timing), ""
@@ -374,13 +376,21 @@ class Brain:
                 for sentence in sentences(self.chat(check, None, timing, max_tokens=70, temperature=0)):
                     answer.append(sentence)
                     yield sentence
-            self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + " ".join(answer)}]
+            self.remember(text, " ".join(answer))
             return
         answer = []
         for sentence in sentences(itertools.chain([head[len("SAY: "):]], stream)):
             answer.append(sentence)
             yield sentence
-        self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + " ".join(answer)}]
+        self.remember(text, " ".join(answer))
+
+    def remember(self, text, answer):
+        """Adds a turn to the conversation. It's cut back in jumps (to the last 2 turns once past 4), not one turn per
+        turn: a window sliding every turn changed the start of every prompt, so the LLM re-read ~200 tokens (6 s on
+        the board) instead of ~35."""
+        self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + answer}]
+        if len(self.history) > 8:
+            self.history = self.history[-4:]
 
 
 if __name__ == "__main__":
@@ -397,7 +407,7 @@ if __name__ == "__main__":
     assert list(brain.handle("next", no_camera, t)) == [brain.say_step()] and brain.step == 1
     assert list(brain.handle("go back", no_camera, t)) and brain.step == 0
     brain.chat = lambda *a, **k: iter(["SAY: Almost."])
-    assert list(brain.handle("Are we done?", no_camera, {})) == ["Almost."] and brain.step == 0  # a question, not "next"
+    assert list(brain.handle("Can we continue?", no_camera, {})) == ["Almost."] and brain.step == 0  # a question, not "next"
 
     assert duration("set a timer for 2 minutes") == 120 and duration("twenty seconds") == 20
     assert duration("1 minute and 30 seconds") == 90 and duration("half a minute") == 30 and duration("an hour") == 3600
@@ -470,10 +480,20 @@ if __name__ == "__main__":
     assert checked[0][0]["content"] == CHECK_PROMPT and "Camera: The pan contains an egg" in checked[0][1]["content"]
     assert "Step 2" not in checked[0][1]["content"]  # only the current step, not the whole recipe
     for q in ["Is this correct what I'm doing?", "Am I doing it right?", "Are my eggs done?", "Is this how it should look?",
-              "Did I do it correctly?", "Does this look good?"]:
-        assert CHECK.search(q.lower()), q
-    for q in ["Is it ok to use butter instead?", "How long do I cook the eggs?", "Can I add cheese to the eggs?"]:
-        assert not CHECK.search(q.lower()), q
+              "Did I do the first step correctly?", "Check.", "Is there still liquid egg in the pan?", "Is the water boiling yet?",
+              "Is there enough water in the pot?", "Are the pancakes burnt?", "Do these look golden brown?"]:
+        assert LOOK_WORDS.search(q.lower()) and not NOT_LOOK.search(q.lower()), q
+    for q in ["Should I add milk to the eggs?", "How long do I cook the eggs for?", "Can I add cheese to the eggs?",
+              "Why are my eggs watery?", "How much salt goes in the water?", "What can I use instead of parsley?",
+              "Can I use oat milk instead?", "What should I serve them with?", "Is it ok to use butter instead?"]:
+        assert not LOOK_WORDS.search(q.lower()) or NOT_LOOK.search(q.lower()), q
+    assert HAVE.search("i have some tomatoes, what can i do with them?") and not HAVE.search("do i have to flip them?")
+    brain = Brain(live=False, camera=False)
+    for _ in range(5):
+        brain.remember("q", "a")
+    assert len(brain.history) == 4  # 10 messages: cut back in a jump to the last 4
+    brain.remember("q", "a")
+    assert len(brain.history) == 6  # then it grows again, so the prompt's start stays the same for a few turns
     brain = Brain(live=False)  # a check with no recipe asks for one; with a recipe it must look
     assert list(brain.handle("Is this correct what I'm doing?", no_camera, {}))[0].startswith("I can check once")
     list(brain.handle("let's make sunny side up eggs", no_camera, {}))
