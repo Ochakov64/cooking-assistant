@@ -1507,3 +1507,12 @@ when,tag,input,speech_s,heard,route,stt_s,first_token_s,look_s,first_sentence_s,
 2026-12-05 20:02:48,mac-prompt2-Q4_0-imat/Tessa,24,1.81,Do these look golden brown?,look,0.46,0.51,0.08,0.52,0.58,0.86,"Let me take a look. They look golden brown, so they're done."
 2026-12-05 20:02:48,mac-prompt2-Q4_0-imat/Tessa,25,1.36,Ingredients please.,ingredients,0.45,,,0.45,0.81,0.81,"You need 1 cup of flour, 1 egg, 1 cup of milk, 1 tablespoon of sugar, 2 teaspoons of baking powder, a pinch of salt, butter for the pan."
 2026-12-05 20:02:49,mac-prompt2-Q4_0-imat/Tessa,26,0.98,Say that again.,repeat,0.44,,,0.44,0.67,0.67,Step 2. Add 1 egg and 1 cup of milk and whisk until just combined. A few lumps are fine.
+2026-12-06 03:03:37,demo/take-1206-030300,mic,2.06,How many eggs for one person?,llm,0.64,2.25,,4.12,4.57,6.71,One egg per person is usually enough.
+2026-12-06 03:04:00,demo/take-1206-030300,mic,1.10,Is this correct?,llm,0.57,1.47,,3.52,3.89,6.08,"Yes, that's a common serving size."
+2026-12-06 03:07:37,demo/take-1206-030711,mic,1.45,How many eggs do I need?,llm,0.67,1.29,,3.66,4.12,6.54,You'll need 4 large eggs for the recipe.
+2026-12-06 03:07:48,demo/take-1206-030711,mic,1.42,What's the first step?,llm,0.59,1.61,,4.00,4.40,6.79,Crack the eggs into a bowl and add the milk.
+2026-12-06 03:08:00,demo/take-1206-030711,mic,1.32,Did I do it correctly?,llm,0.61,1.65,,3.69,4.06,6.24,"Yes, that's the correct first step."
+2026-12-06 03:08:05,demo/take-1206-030711,mic,1.83,Set a timer for a minute.,timer,0.62,,,0.62,0.82,2.34,Timer set for 1 minute.
+2026-12-06 03:08:21,demo/take-1206-030711,mic,0.55,Next.,llm,0.55,1.42,,3.49,3.72,5.44,Whisk the mixture until it's smooth.
+2026-12-06 03:08:54,demo/take-1206-030711,mic,0.59,Next.,llm,0.55,3.15,,6.08,6.62,10.03,Heat a non-stick pan over medium heat and add the oil.
+2026-12-06 03:09:25,demo/take-1206-030711,mic,1.64,Is this how it should look like?,look,0.59,3.29,5.76,3.64,4.75,12.91,"Let me take a look. No, from what I can see."
