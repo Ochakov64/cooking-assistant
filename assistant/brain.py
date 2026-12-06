@@ -73,11 +73,13 @@ class Brain:
         self.recipes, self.url, self.live, self.camera = recipes, url, live, camera  # live=False: no LLM server calls
         self.heads = ("LOOK", "SAY", "RECIPE") if camera else ("SAY", "RECIPE")
         self.recipe, self.step, self.history = None, 0, []
+        self.heard = []  # everything the cook said this session (history restarts with each recipe; this doesn't)
         self.timers = []  # (when it runs out, time.monotonic(); how long it was set for, in seconds)
 
     def handle(self, text, look, timing):
         """Yields sentences to say. look(question) returns what the camera saw; timing collects timestamps."""
         words = text.lower()
+        self.heard.append(text)
         if re.search(r"\btimers?\b", words):  # first: "start a timer for the eggs" isn't a new dish
             timing["fast_path"] = "timer"
             yield self.timer(words)
@@ -150,8 +152,9 @@ class Brain:
     def write_recipe(self, dish, said=""):
         """Has the LLM write a recipe as schema-constrained JSON and saves it to recipes.json for next time.
         said: what the cook said lately, so a recipe uses the ingredients they told it they have."""
-        prompt = (f"Write a simple home recipe for {dish}: the ingredients with amounts, then 3 to 8 steps. Each step "
-                  "is one short spoken instruction that says the heat, the time, and how it looks when it is done.")
+        prompt = (f"Write a simple home recipe for {dish}, the classic way it is made: the ingredients with amounts, "
+                  "then 3 to 8 steps. Each step is one short spoken instruction that says the heat, the time, and how "
+                  "it looks when it is done.")
         if said:
             prompt += (f' The cook said: "{said}" If they said which ingredients they have, use only those, plus salt, '
                        "pepper and water.")
@@ -183,6 +186,7 @@ class Brain:
             "Cook: How much salt? -> SAY: A small pinch is enough.",
             "Cook: How do I make the sauce thicker? -> SAY: Let it simmer uncovered for a few more minutes.",
             "Cook: Can I use margarine instead? -> SAY: Yes, margarine works the same way here.",
+            "Cook: I have rice, eggs and peas. What can I make? -> SAY: You could make egg fried rice.",
         ]
         if self.camera:
             lines.append("Cook: Is the butter foaming yet? -> LOOK: Is the butter foaming?")
@@ -233,8 +237,7 @@ class Brain:
             if not recipe:
                 yield f"I don't have a recipe for {dish} yet, so I'm writing one. This takes about a minute."
                 t0 = time.perf_counter()
-                said = [m["content"] for m in self.history[-6:] if m["role"] == "user"] + [text]
-                recipe = self.write_recipe(dish, " ".join(said))
+                recipe = self.write_recipe(dish, " ".join(self.heard[-4:]))  # with what they said they have
                 timing["write_recipe_s"] = time.perf_counter() - t0
             yield from self.start(recipe)
             return
