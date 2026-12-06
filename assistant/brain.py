@@ -147,10 +147,14 @@ class Brain:
         # exact title only (the prompt asks for saved names verbatim); a near-miss name writes a duplicate
         return next((r for r in self.recipes if r["title"] == dish), None)
 
-    def write_recipe(self, dish):
-        """Has the LLM write a recipe as schema-constrained JSON and saves it to recipes.json for next time."""
+    def write_recipe(self, dish, said=""):
+        """Has the LLM write a recipe as schema-constrained JSON and saves it to recipes.json for next time.
+        said: what the cook said lately, so a recipe uses the ingredients they told it they have."""
         prompt = (f"Write a simple home recipe for {dish}: the ingredients with amounts, then 3 to 8 steps. Each step "
                   "is one short spoken instruction that says the heat, the time, and how it looks when it is done.")
+        if said:
+            prompt += (f' The cook said: "{said}" If they said which ingredients they have, use only those, plus salt, '
+                       "pepper and water.")
         body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 700, "temperature": 0.3,
                 "response_format": {"type": "json_schema", "json_schema": {"schema": RECIPE_SCHEMA}}}
         with self.post(body) as response:
@@ -229,7 +233,8 @@ class Brain:
             if not recipe:
                 yield f"I don't have a recipe for {dish} yet, so I'm writing one. This takes about a minute."
                 t0 = time.perf_counter()
-                recipe = self.write_recipe(dish)
+                said = [m["content"] for m in self.history[-6:] if m["role"] == "user"] + [text]
+                recipe = self.write_recipe(dish, " ".join(said))
                 timing["write_recipe_s"] = time.perf_counter() - t0
             yield from self.start(recipe)
             return
@@ -276,14 +281,21 @@ if __name__ == "__main__":
     brain = Brain(live=False, camera=False)  # text-only mode: no LOOK, and the prompt never mentions a camera
     assert "LOOK" not in brain.system_prompt() + grammar(*brain.heads)
     brain.chat = lambda messages, grammar, timing: iter(["RECI", "PE: Chicken curry."])
-    brain.write_recipe = lambda dish: {"title": dish, "keywords": [dish], "ingredients": ["chicken"],
-                                       "steps": ["Brown the chicken."]}
+    brain.write_recipe = lambda dish, said="": {"title": dish, "keywords": [dish], "ingredients": ["chicken"],
+                                                "steps": ["Brown the chicken."]}
     said = list(brain.handle("I'd love some chicken curry tonight", no_camera, {}))
     assert said[0].startswith("I don't have a recipe for chicken curry") and said[-1] == "Step 1. Brown the chicken."
     brain.chat = lambda *a: iter(["RECIPE: pancakes"])  # a saved recipe is reused, not rewritten
     assert list(brain.handle("hmm, pancakes I think", no_camera, {}))[0] == "Great, let's make pancakes."
     brain.chat = lambda *a: iter(["SAY: About two minutes a side."])  # mid-recipe question: answered, not restarted
     assert list(brain.handle("how long do I cook the pancakes for?", no_camera, {})) == ["About two minutes a side."]
+
+    brain = Brain(live=False, camera=False)  # a new egg dish isn't scrambled eggs, and its recipe uses what they have
+    brain.chat, wrote = lambda *a: iter(["RECIPE: sunny side up eggs"]), []
+    brain.write_recipe = lambda dish, said="": wrote.append((dish, said)) or {
+        "title": dish, "keywords": [dish], "ingredients": ["2 eggs"], "steps": ["Fry the eggs."]}
+    said = list(brain.handle("I want to make sunny side up eggs, I have eggs, jalapenos and cheese", no_camera, {}))
+    assert said[-1] == "Step 1. Fry the eggs." and wrote[0][0] == "sunny side up eggs" and "jalapenos" in wrote[0][1]
 
     brain = Brain(live=False)  # a look: the filler is said first, then the answer built on what the camera saw
     replies = iter([iter(["LOOK: Is it ", "boiling?"]), iter(["SAY: Yes, it's boiling."])])
