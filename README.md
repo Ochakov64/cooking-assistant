@@ -11,7 +11,7 @@ EC590D course project.
 
 ```mermaid
 flowchart LR
-    mic([EarPods mic, USB-C]) --> vad[Speech detection<br/>Silero VAD]
+    mic(["EarPods mic, USB-C"]) --> vad[Speech detection<br/>Silero VAD]
     vad --> stt[Speech-to-text<br/>Parakeet TDT 0.6B v2<br/>int8, CPU]
     stt --> fast{"Command?<br/>next / back / repeat /<br/>ingredients / timers /<br/>let's make X"}
     fast -- "yes: no LLM" --> tts
@@ -21,7 +21,7 @@ flowchart LR
     cam([Camera Module 3]) -- newest frame --> vlm
     vlm -- what it sees --> brain
     brain -- piece by piece --> tts[Text-to-speech<br/>Piper, CPU]
-    tts --> ear([Voice, and the text on screen])
+    tts --> ear(["Voice, and the text on screen"])
 ```
 
 1. **Listening.** The mic streams into Silero VAD, which passes on each question once the cook has been quiet for
