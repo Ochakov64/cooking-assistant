@@ -268,8 +268,9 @@ class Brain:
             lines.append(
                 "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
                 "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of "
-                "at most 8 words. After a look you get \"CAMERA: \" with what it saw; then reply with SAY. If it means "
-                "something isn't right yet, say briefly what and what to do.")
+                "at most 8 words. After a look you get \"CAMERA: \" and a description of the pan from the camera; "
+                "judge your question from it and reply with SAY: what you see, then what to do next for the recipe. "
+                "The description can be wrong in details, so don't claim more than it says.")
         lines += [
             "Examples:",
             "Cook: Let's make chicken curry. -> RECIPE: chicken curry",
@@ -287,8 +288,8 @@ class Brain:
             lines.append(f"They are on step {self.step + 1}.")  # last, so the cached prompt prefix survives step changes
         else:
             lines.append("No recipe is chosen yet. Saved recipes: " + ", ".join(r["title"] for r in self.recipes)
-                         + ". Any other dish is fine too. If the cook asks about steps or amounts, ask which dish "
-                         "they want to make instead of guessing.")
+                         + ". Any other dish is fine too. If the cook asks about steps or amounts, or whether they are "
+                         "doing it right, ask which dish they want to make instead of guessing.")
         return "\n".join(lines)
 
     def post(self, body):
@@ -338,15 +339,8 @@ class Brain:
             yield "Let me take a look."
             question = (head + "".join(stream))[len("LOOK: "):].strip()
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
-            seen = look(question)
+            seen = look(question)  # a description of the pan: the vision model can't be trusted with the question
             timing["look_end"] = time.perf_counter()
-            if re.match(r"yes\b", seen.lower()):  # a yes is the answer: no second LLM pass (~3.5 s on the board)
-                # a bare yes repeats what was checked: the cook didn't hear the camera question. A no goes on to the
-                # LLM, which says briefly what isn't right yet and what to do.
-                answer = seen if len(seen.split()) > 1 else f"{question} {seen.strip(' .!').capitalize()}, from what I can see."
-                self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + answer}]
-                yield answer
-                return
             messages += [{"role": "assistant", "content": f"LOOK: {question}"},
                          {"role": "user", "content": f"CAMERA: {seen}"}]
             stream, head = self.chat(messages, grammar("SAY"), timing), ""
@@ -435,13 +429,12 @@ if __name__ == "__main__":
     brain = Brain(live=False)  # a yes/no from the camera is said as it is, without asking the LLM again
     replies = iter([iter(["LOOK: Are the whites set?"])])
     brain.chat = lambda *a: next(replies)
-    said = list(brain.handle("are my eggs done", lambda q: "Yes.", {}))
-    assert said == ["Let me take a look.", "Are the whites set? Yes, from what I can see."], said
-    brain = Brain(live=False)  # a no goes back to the LLM for a short reason and what to do
-    replies = iter([iter(["LOOK: Are the whites set?"]), iter(["SAY: Not yet, the whites look clear. Cover the pan."])])
-    brain.chat = lambda *a: next(replies)
-    said = list(brain.handle("are my eggs done", lambda q: "No.", {}))
-    assert said == ["Let me take a look.", "Not yet, the whites look clear.", "Cover the pan."], said
+    seen = []  # the brain judges from the camera's description, which it gets as CAMERA:
+    brain.chat = lambda messages, *a: seen.append(messages[-1]["content"]) or next(replies)
+    replies = iter([iter(["LOOK: Are the whites set?"]), iter(["SAY: The egg is still whole. Crack it into a bowl first."])])
+    said = list(brain.handle("are my eggs done", lambda q: "The pan contains an egg. The egg is brown and raw.", {}))
+    assert said == ["Let me take a look.", "The egg is still whole.", "Crack it into a bowl first."], said
+    assert seen[-1] == "CAMERA: The pan contains an egg. The egg is brown and raw.", seen
     brain = Brain(live=False)  # no recipe yet: a command asks for a dish instead of letting the LLM invent steps
     assert list(brain.handle("Next.", no_camera, t := {})) == [
         "We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."] and t["fast_path"] == "no_recipe"
