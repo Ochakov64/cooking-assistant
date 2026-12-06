@@ -281,9 +281,7 @@ class Brain:
             lines.append(
                 "You can see the stove through a camera, but only by asking it. When answering needs a look at the food "
                 "(doneness, color, boiling, texture, how much is in the pan), reply \"LOOK: \" and a camera question of "
-                "at most 8 words. After a look you get \"CAMERA: \" and a description of the pan from the camera; "
-                "judge your question from it and reply with SAY: what you see, then what to do next for the recipe. "
-                "The description can be wrong in details, so don't claim more than it says.")
+                "at most 8 words.")
         lines += [
             "Examples:",
             "Cook: Let's make chicken curry. -> RECIPE: chicken curry",
@@ -354,13 +352,16 @@ class Brain:
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
             seen = look(question)  # a description of the pan: the vision model can't be trusted with the question
             timing["look_end"] = time.perf_counter()
-            compare = (f"\nThe cook is on step {self.step + 1}: {self.recipe['steps'][self.step]} Compare what the camera "
-                       "describes with what this step needs, say what you see, and what to do next." if self.recipe else "")
-            messages += [{"role": "assistant", "content": f"LOOK: {question}"},
-                         {"role": "user", "content": f"CAMERA: {seen}{compare}"}]
-            stream, head = self.chat(messages, grammar("SAY"), timing), ""
-            while not head.startswith("SAY: "):
-                head += next(stream)
+            # What the camera sees, then the step, and the cook judges. No LLM verdict: given "an egg, which is brown
+            # and round" at step 4, Qwen3-4B said "the egg white is set, but the yolk is still runny", the step's own
+            # words, at full precision too.
+            answer = [f"Here's what I see: {seen[0].lower()}{seen[1:]}"]
+            if self.recipe:
+                step = self.recipe["steps"][self.step]
+                answer.append(f"This step: {step[0].lower()}{step[1:]}")
+            self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + " ".join(answer)}]
+            yield from answer
+            return
         answer = []
         for sentence in sentences(itertools.chain([head[len("SAY: "):]], stream)):
             answer.append(sentence)
@@ -436,20 +437,21 @@ if __name__ == "__main__":
     assert HAVE.search("i also found tomatoes") and HAVE.search("i've got cheese") and not HAVE.search("do i flip")
     assert list(brain.handle("how long do I cook the sunny side eggs?", no_camera, {})) == ["Only if you like."]  # no restart
 
-    brain = Brain(live=False)  # a look: the filler is said first, then the answer built on what the camera saw
-    replies = iter([iter(["LOOK: Is it ", "boiling?"]), iter(["SAY: Yes, it's boiling."])])
+    brain = Brain(live=False)  # a look: the filler first, then what the camera sees (no recipe: no step)
+    replies = iter([iter(["LOOK: Is it ", "boiling?"])])
     brain.chat, asked = lambda *a: next(replies), []
-    said = list(brain.handle("is the water boiling", lambda q: asked.append(q) or "Big bubbles.", {}))
-    assert said == ["Let me take a look.", "Yes, it's boiling."] and asked == ["Is it boiling?"], (said, asked)
+    said = list(brain.handle("is the water boiling", lambda q: asked.append(q) or "A pot of boiling water.", {}))
+    assert said == ["Let me take a look.", "Here's what I see: a pot of boiling water."] and asked == ["Is it boiling?"], said
     brain = Brain(live=False)  # a yes/no from the camera is said as it is, without asking the LLM again
     replies = iter([iter(["LOOK: Are the whites set?"])])
     brain.chat = lambda *a: next(replies)
-    seen = []  # the brain judges from the camera's description, which it gets as CAMERA:
-    brain.chat = lambda messages, *a: seen.append(messages[-1]["content"]) or next(replies)
-    replies = iter([iter(["LOOK: Are the whites set?"]), iter(["SAY: The egg is still whole. Crack it into a bowl first."])])
-    said = list(brain.handle("what do the eggs look like now", lambda q: "The pan contains an egg. The egg is brown and raw.", {}))
-    assert said == ["Let me take a look.", "The egg is still whole.", "Crack it into a bowl first."], said
-    assert seen[-1] == "CAMERA: The pan contains an egg. The egg is brown and raw.", seen
+    brain = Brain(live=False)  # during a recipe: what the camera sees, then the current step; the cook judges
+    list(brain.handle("let's make sunny side up eggs", no_camera, {}))
+    replies = iter([iter(["LOOK: Are the whites set?"])])
+    brain.chat = lambda *a: next(replies)
+    said = list(brain.handle("what do the eggs look like now", lambda q: "The pan contains an egg, which is brown.", {}))
+    assert said == ["Let me take a look.", "Here's what I see: the pan contains an egg, which is brown.",
+                    "This step: " + RECIPES[-1]["steps"][0][0].lower() + RECIPES[-1]["steps"][0][1:]], said
     for q in ["Is this correct what I'm doing?", "Am I doing it right?", "Are my eggs done?", "Is this how it should look?",
               "Did I do it correctly?", "Does this look good?"]:
         assert CHECK.search(q.lower()), q
@@ -459,9 +461,9 @@ if __name__ == "__main__":
     assert list(brain.handle("Is this correct what I'm doing?", no_camera, {}))[0].startswith("I can check once")
     list(brain.handle("let's make sunny side up eggs", no_camera, {}))
     grammars = []
-    brain.chat = lambda messages, g, t: grammars.append(g) or iter(["LOOK: Is the egg in the pan?"] if len(grammars) == 1 else ["SAY: Crack it first."])
-    assert list(brain.handle("Is this correct what I'm doing?", lambda q: "An egg in its shell.", {}))[-1] == "Crack it first."
-    assert grammars[0] == grammar("LOOK"), grammars
+    brain.chat = lambda messages, g, t: grammars.append(g) or iter(["LOOK: Is the egg in the pan?"])
+    said = list(brain.handle("Is this correct what I'm doing?", lambda q: "An egg in its shell.", {}))
+    assert said[1] == "Here's what I see: an egg in its shell." and grammars == [grammar("LOOK")], (said, grammars)
     brain = Brain(live=False)  # no recipe yet: a command asks for a dish instead of letting the LLM invent steps
     assert list(brain.handle("Next.", no_camera, t := {})) == [
         "We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."] and t["fast_path"] == "no_recipe"
