@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the brain (Qwen3-4B, calibrated 4-bit, on the CPU) and the vision model (SmolVLM2-500M, on the GPU), then the assistant.
+# Starts the brain (Qwen3-4B, calibrated 4-bit, on the CPU) and the vision model (VisionPsy2-850M, on the GPU), then the assistant.
 # Arguments go to main.py, e.g.  assistant/start.sh --no-camera --mic plughw:0,2
 # BRAIN=models/llm/<other>.gguf picks another brain.
 set -euo pipefail
@@ -11,7 +11,7 @@ BRAIN=${BRAIN:-models/llm/Qwen3-4B-Q4_0-imat.gguf}
 # prompt survives it.
 assistant/serve.sh 8080 /tmp/llm.log --device none -np 2 -kvu -c 2048 --cache-ram 512 --jinja -m "$BRAIN"
 if [[ " $* " != *" --no-camera "* ]]; then
-  assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
-    -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
+  assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 --jinja --chat-template-kwargs '{"enable_thinking":false}' --image-max-tokens 256 \
+    -m models/vlm/VisionPsy2-850M-q8_0.gguf --mmproj models/vlm/mmproj-VisionPsy2-850M-q8.gguf
 fi
 exec .venv/bin/python assistant/main.py "$@"

@@ -28,7 +28,9 @@ done
 sherpa tts tts-models vits-piper-en_US-lessac-medium.tar.bz2
 sherpa tts tts-models vits-piper-en_US-lessac-medium-int8.tar.bz2
 
-# Vision: SmolVLM2-500M (main) and 2.2B (accuracy comparison)
+# Vision: VisionPsy2-850M (main, since 2026-12-06), SmolVLM2-500M (before) and 2.2B (accuracy comparison)
+hf vlm qvac/VisionPsy2-850M-GGUF VisionPsy2-850M-q8_0.gguf
+hf vlm qvac/VisionPsy2-850M-GGUF mmproj-VisionPsy2-850M-q8.gguf
 hf vlm ggml-org/SmolVLM2-500M-Video-Instruct-GGUF SmolVLM2-500M-Video-Instruct-Q8_0.gguf
 hf vlm ggml-org/SmolVLM2-500M-Video-Instruct-GGUF mmproj-SmolVLM2-500M-Video-Instruct-f16.gguf
 hf vlm ggml-org/SmolVLM2-500M-Video-Instruct-GGUF mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf

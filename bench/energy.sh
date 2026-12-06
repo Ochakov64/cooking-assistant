@@ -12,8 +12,8 @@ voice=${1:-Samantha}
 brains=${BRAINS:-Q4_K_M Q4_0 Q4_0-imat}
 log=results/logs/energy.log
 wavs=(data/voice/$voice/*.wav)
-assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
-  -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
+assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 --jinja --chat-template-kwargs '{"enable_thinking":false}' --image-max-tokens 256 \
+  -m models/vlm/VisionPsy2-850M-q8_0.gguf --mmproj models/vlm/mmproj-VisionPsy2-850M-q8.gguf
 echo "== $(date '+%F %T') voice: $voice, ${#wavs[@]} answers" >> $log
 for brain in $brains; do
   assistant/serve.sh 8080 /tmp/llm.log --device none -np 2 -kvu -c 2048 --cache-ram 512 --jinja -m models/llm/Qwen3-4B-$brain.gguf

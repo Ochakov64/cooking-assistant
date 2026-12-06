@@ -1,8 +1,10 @@
-"""Asks the vision model (SmolVLM2 served by llama-server) about one camera frame.
+"""Asks the vision model (VisionPsy2-850M served by llama-server) about one camera frame.
 
-The assistant uses describe(): on the board's stove, SmolVLM2-500M answered most yes/no and either-or questions with
-the first option ("Is the stove on?" yes with the stove off, "Is the egg cracked?" yes for a whole egg), but its
-descriptions were right ("The egg is brown and appears to be raw"). So it describes, and the LLM judges.
+The assistant uses describe(): the cook hears the description, not a yes/no. On the board's stove the vision models
+answered yes/no questions wrongly half the time ("Is the stove on?" yes with the stove off), while descriptions were
+right. VisionPsy2-850M replaced SmolVLM2-500M (2026-12-06): on the empty stovetop SmolVLM2 described "a dark liquid,
+possibly oil", VisionPsy2 "no pan or pot visible"; it named both bowls ("Top bowl: yellow egg yolk; bottom bowl:
+scrambled egg..."), and scored 8/8 on the test questions against 7/8.
 ask() is the question answering that bench/bench_vlm.py measures."""
 import base64
 import json
@@ -11,13 +13,14 @@ import urllib.request
 VLM_URL = "http://127.0.0.1:8081"
 
 
-# no list of states to pick from: the model echoed one back ("The egg is not raw, liquid, or cooked.")
-DESCRIBE = "Describe in two or three sentences what is in the pan or pot: what food it is, its color and its shape."
+# One sentence: VisionPsy2 writes long descriptions (7-10 s on the board); this keeps a look at ~4-5 s. No list of
+# states to pick from: SmolVLM2 echoed one back ("The egg is not raw, liquid, or cooked.").
+DESCRIBE = "In one short sentence, say what is in the pan or on the stove: the food, its color and its shape."
 
 
 def describe(jpeg_bytes, url=VLM_URL):
     """What the camera sees in the pan or pot, for the LLM to judge."""
-    return ask(DESCRIBE, jpeg_bytes, url, max_tokens=80, suffix="")[0]
+    return ask(DESCRIBE, jpeg_bytes, url, max_tokens=40, suffix="")[0]
 
 
 def ask(question, jpeg_bytes, url=VLM_URL, max_tokens=48, suffix=" Answer in one short sentence."):

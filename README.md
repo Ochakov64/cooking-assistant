@@ -17,7 +17,7 @@ flowchart LR
     fast -- "yes: no LLM" --> tts
     fast -- no --> brain[Brain<br/>Qwen3-4B, 4-bit, CPU<br/>SAY / LOOK / RECIPE]
     brain <--> book[(Recipe book<br/>recipes.json)]
-    brain -- "LOOK: is the egg set?" --> vlm[Vision model<br/>SmolVLM2-500M<br/>Adreno GPU]
+    brain -- "LOOK: is the egg set?" --> vlm[Vision model<br/>VisionPsy2-850M<br/>Adreno GPU]
     cam([Camera Module 3]) -- newest frame --> vlm
     vlm -- what it sees --> brain
     brain -- piece by piece --> tts[Text-to-speech<br/>Piper, CPU]
@@ -62,7 +62,7 @@ on the GPU.
 ```bash
 git clone <this repo> ~/Desktop/590D && cd ~/Desktop/590D
 setup/install.sh            # llama.cpp (Snapdragon build, pinned), Python env, GStreamer bindings
-setup/download_models.sh    # speech detection, Parakeet, Piper, SmolVLM2, full-precision Qwen3-4B
+setup/download_models.sh    # speech detection, Parakeet, Piper, VisionPsy2, SmolVLM2, full-precision Qwen3-4B
 quantization/quantize.sh    # Qwen3-4B -> 8-bit, 4-bit and calibrated 4-bit; Parakeet -> int8; all on the board
 assistant/start.sh          # starts the brain and vision servers, then the assistant
 ```
@@ -165,13 +165,26 @@ Perplexity is on the same cooking text and on WikiText-2 (76,800 tokens); lower 
 Word error rate is measured on the spoken test set: 26 cooking questions and commands in six synthetic English voices
 (US, UK, Australian, Irish, Indian, South African; `bench/make_voice_set.sh`).
 
-### Vision: SmolVLM2
+### Vision: VisionPsy2-850M (SmolVLM2-500M before 2026-12-06)
 
 | Model | Runs on | Correct (8 questions) | Time per look | Memory (RAM + GPU) |
 |---|---|---|---|---|
-| **500M** | **GPU** | **7/8** | **2.95 s** | 0.33 + 0.99 GB |
-| 500M | CPU | 7/8 | 5.84 s | 1.08 GB |
-| 2.2B | GPU | 8/8 | 37.0 s | 1.77 + 2.48 GB |
+| **VisionPsy2-850M** (Q8_0) | **GPU** | **8/8** | **2.43 s** | 0.71 + 1.41 GB |
+| SmolVLM2-500M | GPU | 7/8 | 2.95 s | 0.33 + 0.99 GB |
+| SmolVLM2-500M | CPU | 7/8 | 5.84 s | 1.08 GB |
+| SmolVLM2-2.2B | GPU | 8/8 | 37.0 s | 1.77 + 2.48 GB |
+
+On the cook's own stove (camera frames from 2026-12-06):
+
+| Scene | SmolVLM2-500M | VisionPsy2-850M |
+|---|---|---|
+| Empty stovetop | "The pan or pot contains a dark liquid, possibly oil…" | "There is no pan or pot visible in this image; it shows a black glass stovetop surface…" |
+| Whole egg in its shell, dry pan | "an egg… brown and has a small hole in the center" | "An egg, light brown and oval, is centered in the brown pan." |
+| Raw yolk in one bowl, fried egg in another | n/a | "Top bowl: yellow egg yolk; bottom bowl: scrambled egg with some cooked egg white and browned bits." |
+
+Both models answered yes/no questions about the whole egg (cracked? stove on? oil? still in its shell?) right 2 of 4
+times, so the assistant only asks for a one-sentence description (about 4–5 s on the board) and the cook hears that
+with the current step.
 
 ### Text-to-speech: Piper (en_US-lessac-medium)
 
