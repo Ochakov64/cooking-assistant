@@ -67,17 +67,18 @@ def main():
     if args.save and args.replay:
         p.error("--save keeps a live session; it needs the mic, not --replay")
 
+    session, mic = Session(args.save) if args.save else None, None
+    if not args.replay:  # the mic starts first: what the cook says while the models load (~5 s) is answered, not lost
+        mic = listen.Mic(args.mic, on_audio=session.heard if session else None)
     recognizer, voice = stt.load(args.stt), tts.load(args.tts)
     camera = None
     if not args.no_camera and not args.frames:
         from camera import Camera  # GStreamer + the Qualcomm camera stack: only on the board
         camera = Camera(args.camera)
     brain = Brain(camera=not args.no_camera)
-    session, mic = Session(args.save) if args.save else None, None
     if args.replay:
         source = replay(args.replay)
     else:
-        mic = listen.Mic(args.mic, on_audio=session.heard if session else None)
         source = ((None, s) for s in mic.turns(listen.load_vad(args.vad, args.silence), tick_s=0.2))
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     new_log = not os.path.exists(LOG)

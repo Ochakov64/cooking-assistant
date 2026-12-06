@@ -1,6 +1,8 @@
 r"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
-The board's LED shows the state: solid blue = ready for a press, blinking red = a take is running.
+The board's LED shows the state: solid blue = ready for a press, blinking blue = starting (the mic is already on,
+what's said now is answered once it's ready), blinking red = listening. Each take's screen output is kept in its
+folder as log.txt.
 Run it through assistant/demo.sh: that pauses the SDP rig's recorder if it is installed (it uses the same button)
 and runs this as root, which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
 (the EarPods mic) and the GPU. A remote press: sudo pkill -USR1 -f '^\.venv/bin/python -u assistant/button.py'
@@ -46,10 +48,10 @@ def led(color, mode):
 
 
 def show(state):
-    """ready: solid blue; cooking: blinking red; off: back to the system's green heartbeat."""
+    """ready: solid blue; starting: blinking blue; cooking: blinking red; off: back to the system's green heartbeat."""
     led("green", "off")
     led("red", "blink" if state == "cooking" else "off")
-    led("blue", "on" if state == "ready" else "off")
+    led("blue", {"ready": "on", "starting": "blink"}.get(state, "off"))
     if state == "off":
         try:
             with open(f"{LEDS}/green/trigger", "w") as f:
@@ -78,9 +80,27 @@ def start_take(options):
     env = {"HOME": USER.pw_dir, "USER": USER.pw_name, "PATH": os.environ["PATH"],
            "XDG_RUNTIME_DIR": f"/run/user/{USER.pw_uid}"}  # where the user's audio server is
     tag = ["--tag", f"demo/{os.path.basename(folder)}"]  # its turns in results/logs/turns.csv, apart from benchmarks
-    return subprocess.Popen([f"{ROOT}/assistant/start.sh", "--save", folder, *tag, *options], cwd=ROOT, env=env,
+    for d in (os.path.dirname(folder), folder):  # made here (as root) for log.txt, so hand them to the user
+        os.makedirs(d, exist_ok=True)
+        os.chown(d, USER.pw_uid, USER.pw_gid)
+    take = subprocess.Popen([f"{ROOT}/assistant/start.sh", "--save", folder, *tag, *options], cwd=ROOT, env=env,
                             user=USER.pw_uid, group=USER.pw_gid,
-                            extra_groups=os.getgrouplist(USER.pw_name, USER.pw_gid), start_new_session=True)
+                            extra_groups=os.getgrouplist(USER.pw_name, USER.pw_gid), start_new_session=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    threading.Thread(target=relay, args=(take, f"{folder}/log.txt"), daemon=True).start()
+    return take
+
+
+def relay(take, path):
+    """Shows the take's output here and keeps it in the take's folder; the LED turns red once it's listening."""
+    with open(path, "w") as log:
+        os.chown(path, USER.pw_uid, USER.pw_gid)
+        for line in take.stdout:
+            print(line, end="", flush=True)
+            log.write(line)
+            log.flush()
+            if line.startswith("Listening"):
+                show("cooking")
 
 
 def end_take(take):
@@ -106,7 +126,7 @@ if __name__ == "__main__":
     try:
         for _ in presses(line, remote):
             if take is None or take.poll() is not None:
-                show("cooking")
+                show("starting")
                 take = start_take(options)
             else:
                 end_take(take)
