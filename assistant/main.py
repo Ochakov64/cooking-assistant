@@ -111,6 +111,7 @@ def run(args, source, recognizer, voice, brain, camera, log, started, session, m
                 mic.listening = False  # so the mic doesn't take the announcement for the cook
                 print("\n     [timer]", flush=True)
                 tts.speak(voice, [line], args.speaker, None, started)
+                print("     [listening]", flush=True)  # the cook's turn again (demo mode's LED blinks red)
             continue
         t = {"start": time.perf_counter() - args.silence}  # the VAD waited this long to be sure the cook had stopped
         level = float(np.sqrt(np.mean(samples ** 2))) * 32768
@@ -119,9 +120,9 @@ def run(args, source, recognizer, voice, brain, camera, log, started, session, m
             continue
         heard = stt.transcribe(recognizer, listen.RATE, samples)
         t["stt"] = time.perf_counter()
-        print(f"\nyou> {heard}", flush=True)
-        if not heard:
+        if not heard:  # a noise with no words in it
             continue
+        print(f"\nyou> {heard}", flush=True)
         said = []
 
         def look(question):
@@ -158,6 +159,7 @@ def run(args, source, recognizer, voice, brain, camera, log, started, session, m
               f"done {row['total_s']} s after you stopped]", flush=True)
         if session:
             session.save()  # after every turn, so a crash or a pulled plug keeps what was filmed so far
+        print("     [listening]", flush=True)  # the cook's turn again (demo mode's LED blinks red)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,9 @@
 r"""Demo mode: the board's button (40-pin header pin 15 to GND, the SDP rig's button) starts the cooking assistant,
 and pressing it again ends the take, which is saved in ~/demo/take-<date-time> (assistant/session.py).
 The board's LED shows the state: solid blue = ready for a press, blinking blue = starting (the mic is already on,
-what's said now is answered once it's ready), blinking red = listening. Each take's screen output is kept in its
-folder as log.txt.
+what's said now is answered once it's ready), blinking red = the cook's turn (listening), solid red = the assistant
+is answering (it ignores the mic until it's done; with no speaker, this is how the cook knows to wait).
+Each take's screen output is kept in its folder as log.txt.
 Run it through assistant/demo.sh: that pauses the SDP rig's recorder if it is installed (it uses the same button)
 and runs this as root, which reading the pin needs. The assistant itself runs as the repo's owner, so it reaches the user's audio server
 (the EarPods mic) and the GPU. A remote press: sudo pkill -USR1 -f '^\.venv/bin/python -u assistant/button.py'
@@ -48,9 +49,10 @@ def led(color, mode):
 
 
 def show(state):
-    """ready: solid blue; starting: blinking blue; cooking: blinking red; off: back to the system's green heartbeat."""
+    """ready: solid blue; starting: blinking blue; listening: blinking red; answering: solid red;
+    off: back to the system's green heartbeat."""
     led("green", "off")
-    led("red", "blink" if state == "cooking" else "off")
+    led("red", {"listening": "blink", "answering": "on"}.get(state, "off"))
     led("blue", {"ready": "on", "starting": "blink"}.get(state, "off"))
     if state == "off":
         try:
@@ -92,15 +94,17 @@ def start_take(options):
 
 
 def relay(take, path):
-    """Shows the take's output here and keeps it in the take's folder; the LED turns red once it's listening."""
+    """Shows the take's output here and keeps it in the take's folder; the LED follows whose turn it is."""
     with open(path, "w") as log:
         os.chown(path, USER.pw_uid, USER.pw_gid)
         for line in take.stdout:
             print(line, end="", flush=True)
             log.write(line)
             log.flush()
-            if line.startswith("Listening"):
-                show("cooking")
+            if line.startswith("Listening") or line.strip() == "[listening]":
+                show("listening")
+            elif line.startswith("you>") or line.strip() == "[timer]":
+                show("answering")
 
 
 def end_take(take):

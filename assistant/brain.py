@@ -114,12 +114,14 @@ class Brain:
         self.recipe, self.step, self.history = None, 0, []
         self.heard = []  # everything the cook said this session (history restarts with each recipe; this doesn't)
         self.timers = []  # (when it runs out, time.monotonic(); how long it was set for, in seconds)
+        self.timer_asked = False  # just asked "how long?": the next utterance with a time sets the timer
 
     def handle(self, text, look, timing):
         """Yields sentences to say. look(question) returns what the camera saw; timing collects timestamps."""
         words = text.lower()
         self.heard.append(text)
-        if re.search(r"\btimers?\b", words):  # first: "start a timer for the eggs" isn't a new dish
+        asked, self.timer_asked = self.timer_asked, False
+        if re.search(r"\btimers?\b", words) or (asked and duration(words)):  # first: "start a timer for the eggs" isn't a dish
             timing["fast_path"] = "timer"
             yield self.timer(words)
             return
@@ -220,6 +222,7 @@ class Brain:
             self.timers.append((time.monotonic() + seconds, seconds))
             return f"Timer set for {spoken(seconds)}."
         if not self.timers:
+            self.timer_asked = True
             return "How long? Say, for example: set a timer for 2 minutes."
         return " ".join(f"{spoken(end - time.monotonic())} left on the timer for {spoken(s)}."
                         for end, s in sorted(self.timers))
@@ -383,6 +386,9 @@ if __name__ == "__main__":
     brain.timers = [(time.monotonic() - 1, 20)]  # ran out a second ago
     assert brain.due() == ["Time's up! The timer for 20 seconds is done."] and brain.due() == []
     assert list(brain.handle("cancel the timer", no_camera, {})) == ["There's no timer running."]
+    assert list(brain.handle("Set the timer.", no_camera, {}))[0].startswith("How long?")  # said in two parts
+    assert list(brain.handle("uh, for one minute.", no_camera, {})) == ["Timer set for 1 minute."]
+    brain.timers = []
 
     brain = Brain(live=False, camera=False)  # text-only mode: no LOOK, and the prompt never mentions a camera
     assert "LOOK" not in brain.system_prompt() + grammar(*brain.heads)
