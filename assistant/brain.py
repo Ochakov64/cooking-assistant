@@ -354,8 +354,10 @@ class Brain:
             timing["look_question"], timing["look_start"] = question, time.perf_counter()
             seen = look(question)  # a description of the pan: the vision model can't be trusted with the question
             timing["look_end"] = time.perf_counter()
+            compare = (f"\nThe cook is on step {self.step + 1}: {self.recipe['steps'][self.step]} Compare what the camera "
+                       "describes with what this step needs, say what you see, and what to do next." if self.recipe else "")
             messages += [{"role": "assistant", "content": f"LOOK: {question}"},
-                         {"role": "user", "content": f"CAMERA: {seen}"}]
+                         {"role": "user", "content": f"CAMERA: {seen}{compare}"}]
             stream, head = self.chat(messages, grammar("SAY"), timing), ""
             while not head.startswith("SAY: "):
                 head += next(stream)

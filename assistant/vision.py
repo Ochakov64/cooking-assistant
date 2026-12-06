@@ -11,8 +11,8 @@ import urllib.request
 VLM_URL = "http://127.0.0.1:8081"
 
 
-DESCRIBE = ("Describe in two or three sentences what is in the pan or pot: what food it is, its color, its shape, and "
-            "whether it looks raw, liquid or cooked.")
+# no list of states to pick from: the model echoed one back ("The egg is not raw, liquid, or cooked.")
+DESCRIBE = "Describe in two or three sentences what is in the pan or pot: what food it is, its color and its shape."
 
 
 def describe(jpeg_bytes, url=VLM_URL):
