@@ -37,5 +37,18 @@
       "Flip when bubbles cover the top and the edges look dry, after about 2 minutes.",
       "Cook the second side for about 1 minute, until golden brown."
     ]
+  },
+  {
+    "title": "sunny side up eggs",
+    "keywords": ["sunny"],
+    "ingredients": ["2 eggs", "1 tablespoon of olive oil", "salt", "pepper"],
+    "steps": [
+      "Crack each egg into a small bowl, so you can pick out any shell and slide it into the pan gently.",
+      "Put a non-stick pan on medium-low heat with 1 tablespoon of olive oil, and wait about a minute, until the oil shimmers.",
+      "Slide the eggs into the pan and leave them alone. Don't stir or flip them.",
+      "Cook for about 3 minutes, until the whites are completely set and the yolks are still runny. If the top of the whites still looks clear, cover the pan for 30 seconds.",
+      "Slide the eggs onto a plate with a spatula.",
+      "Season with salt and pepper and serve right away."
+    ]
   }
 ]

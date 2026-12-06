@@ -9,6 +9,7 @@ so the vision model only runs when the LLM asks for it (dynamic inference).
 usage (check, then a live run against llama-server on :8080):
     .venv/bin/python assistant/brain.py [--live]
 """
+import io
 import itertools
 import json
 import os
@@ -24,6 +25,24 @@ RECIPE_SCHEMA = {"type": "object", "required": ["ingredients", "steps"], "proper
     "ingredients": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 12},
     "steps": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 8}}}
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+HAVE = re.compile(r"\bi (also )?have\b|\bi've (also )?got\b|\bi (also )?got\b")  # "I also have tomatoes"
+
+
+def additions_schema(first, last):
+    """New steps for extra ingredients, each placed right after a step from `first` to `last`."""
+    return {"type": "object", "required": ["additions"], "properties": {"additions": {
+        "type": "array", "maxItems": 3, "items": {"type": "object", "required": ["ingredients", "after_step", "step"],
+            "properties": {"ingredients": {"type": "string"},
+                           "after_step": {"type": "integer", "minimum": first, "maximum": last},
+                           "step": {"type": "string"}}}}}}
+
+
+def insert_steps(steps, additions, first):
+    """steps with each addition's step put right after step `after_step` (1-based, at least `first`), in order."""
+    steps = list(steps)
+    for i, a in sorted(enumerate(additions), key=lambda x: (x[1]["after_step"], x[0]), reverse=True):
+        steps.insert(min(max(a["after_step"], first), len(steps)), a["step"])
+    return steps
 COMMANDS = [
     (re.compile(r"\b(next|done|continue|ready)\b"), "next"),
     (re.compile(r"\b(back|previous)\b"), "back"),
@@ -87,7 +106,7 @@ class Brain:
         if re.search(r"\b(make|cook|start|recipe)\b", words):
             for recipe in self.recipes:
                 # the dish already being cooked is skipped: "how long do I cook the eggs?" is a question, not a restart
-                if recipe is not self.recipe and any(k in words for k in recipe["keywords"]):
+                if recipe["title"] != (self.recipe or {}).get("title") and any(k in words for k in recipe["keywords"]):
                     timing["fast_path"] = "pick_recipe"
                     yield from self.start(recipe)
                     return
@@ -99,7 +118,42 @@ class Brain:
                     timing["fast_path"] = action
                     yield self.command(action)
                     return
+        if self.recipe and HAVE.search(words) and not text.strip().endswith("?"):
+            timing["fast_path"] = "add_ingredients"
+            yield "Good, let me work that into the recipe."
+            said = self.add_ingredients(text)
+            if said:
+                self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + said}]
+                yield said
+                return
         yield from self.ask_llm(text, look, timing)
+
+    def add_ingredients(self, text):
+        """The cook says what else they have: the LLM works it into the rest of the recipe as new steps, after the
+        one they're on. The recipe book isn't changed. Returns what to tell the cook, or None if nothing was new."""
+        steps, first = self.recipe["steps"], self.step + 1
+        prompt = (f"The cook is making {self.recipe['title']}. Ingredients: {', '.join(self.recipe['ingredients'])}.\n"
+                  + "\n".join(f"Step {i + 1}: {s}" for i, s in enumerate(steps))
+                  + f"\nThey are on step {first}. The cook said: \"{text}\"\n"
+                  "Work the extra ingredients they say they have into the rest of this recipe. For each ingredient, or "
+                  f"group of ingredients that go in together, give the step it goes right after (from {first} to "
+                  f"{len(steps)}) and one short spoken instruction for it that says the heat, the time, and how it "
+                  "looks when it is done. Leave out ingredients the recipe already has. If they named no new "
+                  "ingredient, give no additions.")
+        body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 300, "temperature": 0.3,
+                "response_format": {"type": "json_schema",
+                                    "json_schema": {"schema": additions_schema(first, len(steps))}}}
+        with self.post(body) as response:
+            additions = json.loads(json.load(response)["choices"][0]["message"]["content"])["additions"]
+        if not additions:
+            return None
+        new = insert_steps(steps, additions, first)
+        self.recipe = {**self.recipe, "steps": new,  # a copy: the saved recipe stays as it is
+                       "ingredients": self.recipe["ingredients"] + [a["ingredients"] for a in additions]}
+        if self.live:
+            self.warm_up()  # the system prompt lists the steps, so its cache is now stale
+        placed = [f"the {a['ingredients']} as step {new.index(a['step']) + 1}" for a in additions]
+        return f"Okay, I added {' and '.join(placed)}. Say next when you're ready."
 
     def start(self, recipe):
         self.recipe, self.step, self.history = recipe, 0, []
@@ -294,11 +348,28 @@ if __name__ == "__main__":
     assert list(brain.handle("how long do I cook the pancakes for?", no_camera, {})) == ["About two minutes a side."]
 
     brain = Brain(live=False, camera=False)  # a new egg dish isn't scrambled eggs, and its recipe uses what they have
-    brain.chat, wrote = lambda *a: iter(["RECIPE: sunny side up eggs"]), []
+    brain.chat, wrote = lambda *a: iter(["RECIPE: huevos rancheros"]), []
     brain.write_recipe = lambda dish, said="": wrote.append((dish, said)) or {
         "title": dish, "keywords": [dish], "ingredients": ["2 eggs"], "steps": ["Fry the eggs."]}
-    said = list(brain.handle("I want to make sunny side up eggs, I have eggs, jalapenos and cheese", no_camera, {}))
-    assert said[-1] == "Step 1. Fry the eggs." and wrote[0][0] == "sunny side up eggs" and "jalapenos" in wrote[0][1]
+    said = list(brain.handle("I want to make huevos rancheros, I have eggs, jalapenos and cheese", no_camera, {}))
+    assert said[-1] == "Step 1. Fry the eggs." and wrote[0][0] == "huevos rancheros" and "jalapenos" in wrote[0][1]
+
+    steps = ["a", "b", "c"]  # extra ingredients go after the step the cook is on, in the order given
+    assert insert_steps(steps, [{"after_step": 2, "step": "x"}, {"after_step": 2, "step": "y"}], 1) == ["a", "b", "x", "y", "c"]
+    assert insert_steps(steps, [{"after_step": 3, "step": "z"}, {"after_step": 0, "step": "w"}], 2) == ["a", "b", "w", "c", "z"]
+    brain = Brain(live=False, camera=False)
+    list(brain.handle("let's make sunny side up eggs", no_camera, {}))
+    book_steps = list(brain.recipe["steps"])
+    brain.post = lambda body: io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps({"additions": [
+        {"ingredients": "tomato and jalapeno", "after_step": 2, "step": "Add the tomato and jalapeno."}]})}}]}).encode())
+    t = {}
+    said = list(brain.handle("I also have tomatoes and jalapenos", no_camera, t))
+    assert t["fast_path"] == "add_ingredients" and said[-1].startswith("Okay, I added the tomato and jalapeno as step 3")
+    assert brain.recipe["steps"][2] == "Add the tomato and jalapeno." and RECIPES[-1]["steps"] == book_steps  # book unchanged
+    assert list(brain.handle("next", no_camera, {})) == ["Step 2. " + book_steps[1]]
+    brain.chat = lambda *a: iter(["SAY: Only if you like."])  # a question with "I have" stays a question
+    assert list(brain.handle("Do I have to flip them?", no_camera, {})) == ["Only if you like."]
+    assert list(brain.handle("how long do I cook the sunny side eggs?", no_camera, {})) == ["Only if you like."]  # no restart
 
     brain = Brain(live=False)  # a look: the filler is said first, then the answer built on what the camera saw
     replies = iter([iter(["LOOK: Is it ", "boiling?"]), iter(["SAY: Yes, it's boiling."])])
