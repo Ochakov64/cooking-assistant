@@ -126,10 +126,12 @@ def run(args, source, recognizer, voice, brain, camera, log, started, session, m
         print(f"\nyou> {heard}", flush=True)
         said = []
 
-        def look(question):  # the vision model describes the frame; the brain judges its question from that
+        def look(question):  # the vision model describes the frame; the cook hears that and the current step
             jpeg = open(f"{args.frames}/{name}.jpg", "rb").read() if args.frames else camera.jpeg()
             seen = vision.describe(jpeg)
             print(f"     [looked for: {question} | camera: {seen}]", flush=True)
+            if session:  # every frame it looked at, beside what it said about it
+                session.looked(jpeg, seen)
             return seen
 
         def answer():

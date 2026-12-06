@@ -4,6 +4,7 @@
     DIR/voice.wav     the assistant's voice on the same timeline as mic.wav (silence in between)
     DIR/voice/*.wav   each sentence on its own, named by when it starts on that timeline (0012.34s.wav)
     DIR/voice.srt     the sentences as subtitles, same timeline
+    DIR/looks/        each camera frame the vision model described (0042.10s.jpg) and what it said (0042.10s.txt)
 
 In the video editor, sync mic.wav to the camera's sound (most editors can match clips by waveform), then put
 voice.wav and voice.srt at the same start. The timeline is the mic's own sample count (plus the time since its
@@ -43,6 +44,15 @@ class Session:
         self.end = start + len(samples) / rate
         self.clips.append((start, sentence, rate, samples))
         tts.write_wav(f"{self.folder}/voice/{start:07.2f}s.wav", rate, samples)
+
+    def looked(self, jpeg, description):
+        """A camera frame the vision model just described."""
+        os.makedirs(f"{self.folder}/looks", exist_ok=True)
+        name = f"{self.folder}/looks/{self.now():07.2f}s"
+        with open(name + ".jpg", "wb") as f:
+            f.write(jpeg)
+        with open(name + ".txt", "w") as f:
+            f.write(description + "\n")
 
     def save(self):
         mic = np.concatenate(self.mic) if self.mic else np.zeros(0, np.float32)
@@ -87,4 +97,6 @@ if __name__ == "__main__":
                                                  "2\n00:00:02,500 --> 00:00:02,800\nBye.\n\n")
     assert os.path.exists(f"{folder}/voice/0002.00s.wav") and wave.open(f"{folder}/mic.wav").getnframes() == 3 * RATE
     assert stamp(3725.5) == "01:02:05,500"
+    session.looked(b"jpeg", "An egg.")
+    assert [open(f"{folder}/looks/{f}").read() for f in sorted(os.listdir(f"{folder}/looks"))][1] == "An egg.\n"
     print("session self-check ok")
