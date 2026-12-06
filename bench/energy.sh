@@ -16,7 +16,7 @@ assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
   -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
 echo "== $(date '+%F %T') voice: $voice, ${#wavs[@]} answers" >> $log
 for brain in $brains; do
-  assistant/serve.sh 8080 /tmp/llm.log --device none -np 1 -c 2048 --jinja -m models/llm/Qwen3-4B-$brain.gguf
+  assistant/serve.sh 8080 /tmp/llm.log --device none -np 2 -kvu -c 2048 --jinja -m models/llm/Qwen3-4B-$brain.gguf
   echo "$brain idle:      $(.venv/bin/python bench/power.py --idle 30)" | tee -a $log
   .venv/bin/python bench/power.py --answers ${#wavs[@]} -- .venv/bin/python assistant/main.py --replay "${wavs[@]}" \
     --frames data/voice/frames --speaker none --tag "energy-$brain/$voice" > /tmp/energy-$brain.log 2>&1

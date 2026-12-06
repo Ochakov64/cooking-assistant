@@ -65,6 +65,12 @@ CHECK = re.compile(r"\b(am i|are we) doing (it|this|that|ok|okay|good|well|right
                    r"\b(did i do|have i done) (it|this|that) (right|correctly|ok|okay)\b|"
                    r"\b(is|are) (my|the) [a-z ]{0,20}(done|ready|cooked|set)\b|"
                    r"\bhow (it|this|they) should look\b|\bcorrect what i'?m doing\b")
+# The check after a look runs as its own request with only the step in it: with the whole recipe in the prompt, the
+# brain repeated the step ("the white is set") instead of what the camera saw. "Watch for mistakes" is the cook's idea.
+CHECK_PROMPT = ("You check a cook's progress from what a camera sees in the pan. Cooks often skip steps or make "
+                "mistakes, so don't assume they followed the recipe. In one or two short sentences, say whether what the "
+                "camera saw matches the step (start with \"That matches this step\" or \"That doesn't match this step\") "
+                "and what to do. Use only what the camera saw.")
 YES_NO_QUESTION = re.compile(r"^(is|are|am|do|does|did|can|could|should|will|would|was|were|has|have)\b")
 UNITS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600}
 NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -316,10 +322,12 @@ class Brain:
                                         daemon=True)
         self.warming.start()
 
-    def chat(self, messages, grammar, timing):
-        """Streams the LLM's reply text chunk by chunk."""
-        with self.post({"messages": messages, "grammar": grammar, "stream": True, "max_tokens": 120,
-                        "temperature": 0.3}) as response:
+    def chat(self, messages, grammar, timing, **options):
+        """Streams the LLM's reply text chunk by chunk. grammar None: free text."""
+        body = {"messages": messages, "stream": True, "max_tokens": 120, "temperature": 0.3, **options}
+        if grammar:
+            body["grammar"] = grammar
+        with self.post(body) as response:
             for line in response:
                 if not line.startswith(b"data: ") or line.strip() == b"data: [DONE]":
                     continue
@@ -359,8 +367,14 @@ class Brain:
             if self.recipe:
                 step = self.recipe["steps"][self.step]
                 answer.append(f"This step: {step[0].lower()}{step[1:]}")
+            yield from answer  # the facts first; the check runs while they're being said
+            if self.recipe:
+                check = [{"role": "system", "content": CHECK_PROMPT},
+                         {"role": "user", "content": f"Step {self.step + 1}: {step}\nCamera: {seen}\nCook asks: {text}"}]
+                for sentence in sentences(self.chat(check, None, timing, max_tokens=70, temperature=0)):
+                    answer.append(sentence)
+                    yield sentence
             self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": "SAY: " + " ".join(answer)}]
-            yield from answer
             return
         answer = []
         for sentence in sentences(itertools.chain([head[len("SAY: "):]], stream)):
@@ -382,7 +396,7 @@ if __name__ == "__main__":
     assert list(brain.handle("let's make pancakes", no_camera, t))[-1].startswith("Step 1.")
     assert list(brain.handle("next", no_camera, t)) == [brain.say_step()] and brain.step == 1
     assert list(brain.handle("go back", no_camera, t)) and brain.step == 0
-    brain.chat = lambda *a: iter(["SAY: Almost."])
+    brain.chat = lambda *a, **k: iter(["SAY: Almost."])
     assert list(brain.handle("Are we done?", no_camera, {})) == ["Almost."] and brain.step == 0  # a question, not "next"
 
     assert duration("set a timer for 2 minutes") == 120 and duration("twenty seconds") == 20
@@ -402,14 +416,14 @@ if __name__ == "__main__":
 
     brain = Brain(live=False, camera=False)  # text-only mode: no LOOK, and the prompt never mentions a camera
     assert "LOOK" not in brain.system_prompt() + grammar(*brain.heads)
-    brain.chat = lambda messages, grammar, timing: iter(["RECI", "PE: Chicken curry."])
+    brain.chat = lambda messages, grammar, timing, **k: iter(["RECI", "PE: Chicken curry."])
     brain.write_recipe = lambda dish, said="": {"title": dish, "keywords": [dish], "ingredients": ["chicken"],
                                                 "steps": ["Brown the chicken."]}
     said = list(brain.handle("I'd love some chicken curry tonight", no_camera, {}))
     assert said[0].startswith("I don't have a recipe for chicken curry") and said[-1] == "Step 1. Brown the chicken."
-    brain.chat = lambda *a: iter(["RECIPE: pancakes"])  # a saved recipe is reused, not rewritten
+    brain.chat = lambda *a, **k: iter(["RECIPE: pancakes"])  # a saved recipe is reused, not rewritten
     assert list(brain.handle("hmm, pancakes I think", no_camera, {}))[0] == "Great, let's make pancakes."
-    brain.chat = lambda *a: iter(["SAY: About two minutes a side."])  # mid-recipe question: answered, not restarted
+    brain.chat = lambda *a, **k: iter(["SAY: About two minutes a side."])  # mid-recipe question: answered, not restarted
     assert list(brain.handle("how long do I cook the pancakes for?", no_camera, {})) == ["About two minutes a side."]
 
     brain = Brain(live=False, camera=False)  # a new egg dish isn't scrambled eggs, and its recipe uses what they have
@@ -432,7 +446,7 @@ if __name__ == "__main__":
     assert t["fast_path"] == "add_ingredients" and said[-1].startswith("Okay, I added the tomato and jalapeno as step 3")
     assert brain.recipe["steps"][2] == "Add the tomato and jalapeno." and RECIPES[-1]["steps"] == book_steps  # book unchanged
     assert list(brain.handle("next", no_camera, {})) == ["Step 2. " + book_steps[1]]
-    brain.chat = lambda *a: iter(["SAY: Only if you like."])  # a question with "I have" stays a question
+    brain.chat = lambda *a, **k: iter(["SAY: Only if you like."])  # a question with "I have" stays a question
     assert list(brain.handle("Do I have to flip them?", no_camera, {})) == ["Only if you like."]
     assert HAVE.search("i also found tomatoes") and HAVE.search("i've got cheese") and not HAVE.search("do i flip")
     assert list(brain.handle("how long do I cook the sunny side eggs?", no_camera, {})) == ["Only if you like."]  # no restart
@@ -444,14 +458,17 @@ if __name__ == "__main__":
     assert said == ["Let me take a look.", "Here's what I see: a pot of boiling water."] and asked == ["Is it boiling?"], said
     brain = Brain(live=False)  # a yes/no from the camera is said as it is, without asking the LLM again
     replies = iter([iter(["LOOK: Are the whites set?"])])
-    brain.chat = lambda *a: next(replies)
+    brain.chat = lambda *a, **k: next(replies)
     brain = Brain(live=False)  # during a recipe: what the camera sees, then the current step; the cook judges
     list(brain.handle("let's make sunny side up eggs", no_camera, {}))
-    replies = iter([iter(["LOOK: Are the whites set?"])])
-    brain.chat = lambda *a: next(replies)
+    replies, checked = iter([iter(["LOOK: Are the whites set?"]), iter(["That doesn't match this step: ", "crack it first."])]), []
+    brain.chat = lambda messages, g, t, **k: (g or checked.append(messages), next(replies))[1]
     said = list(brain.handle("what do the eggs look like now", lambda q: "The pan contains an egg, which is brown.", {}))
     assert said == ["Let me take a look.", "Here's what I see: the pan contains an egg, which is brown.",
-                    "This step: " + RECIPES[-1]["steps"][0][0].lower() + RECIPES[-1]["steps"][0][1:]], said
+                    "This step: " + RECIPES[-1]["steps"][0][0].lower() + RECIPES[-1]["steps"][0][1:],
+                    "That doesn't match this step: crack it first."], said
+    assert checked[0][0]["content"] == CHECK_PROMPT and "Camera: The pan contains an egg" in checked[0][1]["content"]
+    assert "Step 2" not in checked[0][1]["content"]  # only the current step, not the whole recipe
     for q in ["Is this correct what I'm doing?", "Am I doing it right?", "Are my eggs done?", "Is this how it should look?",
               "Did I do it correctly?", "Does this look good?"]:
         assert CHECK.search(q.lower()), q
@@ -461,9 +478,10 @@ if __name__ == "__main__":
     assert list(brain.handle("Is this correct what I'm doing?", no_camera, {}))[0].startswith("I can check once")
     list(brain.handle("let's make sunny side up eggs", no_camera, {}))
     grammars = []
-    brain.chat = lambda messages, g, t: grammars.append(g) or iter(["LOOK: Is the egg in the pan?"])
+    brain.chat = lambda messages, g, t, **k: grammars.append(g) or iter(["LOOK: Is the egg in the pan?"] if g else ["That doesn't match this step."])
     said = list(brain.handle("Is this correct what I'm doing?", lambda q: "An egg in its shell.", {}))
-    assert said[1] == "Here's what I see: an egg in its shell." and grammars == [grammar("LOOK")], (said, grammars)
+    assert said[1] == "Here's what I see: an egg in its shell." and said[-1] == "That doesn't match this step."
+    assert grammars == [grammar("LOOK"), None], grammars
     brain = Brain(live=False)  # no recipe yet: a command asks for a dish instead of letting the LLM invent steps
     assert list(brain.handle("Next.", no_camera, t := {})) == [
         "We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."] and t["fast_path"] == "no_recipe"

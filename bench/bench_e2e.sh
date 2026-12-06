@@ -13,7 +13,7 @@ brains=${BRAINS:-Q4_K_M Q4_0 Q4_0-imat}
 assistant/serve.sh 8081 /tmp/vlm.log --device GPUOpenCL -ngl 99 -np 1 -c 2048 \
   -m models/vlm/SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj models/vlm/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf
 for brain in $brains; do
-  assistant/serve.sh 8080 /tmp/llm.log --device none -np 1 -c 2048 --jinja -m models/llm/Qwen3-4B-$brain.gguf
+  assistant/serve.sh 8080 /tmp/llm.log --device none -np 2 -kvu -c 2048 --jinja -m models/llm/Qwen3-4B-$brain.gguf
   echo "brain $brain" >> results/logs/mem.log
   for voice in $voices; do  # main.py has exited by the time mem.sh runs, so its own peak RAM is logged here
     /usr/bin/time -f "main.py ($voice) peak RAM %M KB" -a -o results/logs/mem.log \
