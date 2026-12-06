@@ -1678,3 +1678,13 @@ when,tag,input,speech_s,heard,route,stt_s,first_token_s,look_s,first_sentence_s,
 2026-12-06 04:08:31,demo/take-1206-040700,mic,0.59,Next.,no_recipe,0.59,,,0.59,1.21,5.76,"We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."
 2026-12-06 04:08:46,demo/take-1206-040700,mic,1.64,I also found tomatoes.,llm,0.59,1.66,,4.16,5.47,10.35,You can make a tomato-based dish with the eggs. Would you like to try tomato scrambled eggs?
 2026-12-06 04:08:54,demo/take-1206-040700,mic,0.62,Next.,no_recipe,0.56,,,0.56,1.21,5.75,"We haven't picked a recipe yet. Say, for example: let's make sunny side up eggs."
+2026-12-06 05:05:57,demo/take-1206-050536,mic,2.03,I want to make sunny side eggs.,pick_recipe,1.53,,,1.53,2.86,15.08,"Great, let's make sunny side up eggs. You'll need 2 eggs, 1 tablespoon of olive oil, salt, pepper. Step 1. Crack each egg into a small bowl, so you can pick out any shell and slide it into the pan gently."
+2026-12-06 05:06:06,demo/take-1206-050536,mic,1.13,Did I do it correctly?,llm,0.60,1.38,,3.38,3.71,5.53,Are the eggs cracked into the bowls?
+2026-12-06 05:06:23,demo/take-1206-050536,mic,0.65,Can you check?,look,0.56,1.58,5.80,1.95,3.04,15.81,Let me take a look. Put the eggs in the bowls first. Then crack them.
+2026-12-06 05:06:33,demo/take-1206-050536,mic,0.39,Then,llm,0.53,1.64,,3.65,4.79,7.89,Crack the eggs into the bowls first. Then put them in.
+2026-12-06 05:06:42,demo/take-1206-050536,mic,1.77,them directly into the pan.,llm,0.62,1.80,,3.27,4.26,6.77,That's not right. Crack the eggs first.
+2026-12-06 05:06:53,demo/take-1206-050536,mic,2.60,Can you start a timer for one minute?,timer,0.67,,,0.67,0.88,2.39,Timer set for 1 minute.
+2026-12-06 05:07:19,demo/take-1206-050536,mic,5.07,"I also found some tomatoes. Can I add them? And if yes, where?",llm,0.84,4.09,,7.39,8.85,13.48,You can add tomatoes to the pan when you're ready to cook them. Add them with the eggs.
+2026-12-06 05:07:45,demo/take-1206-050536,mic,2.73,Can you check if I'm doing correctly?,look,0.70,4.27,5.77,4.64,5.69,19.10,Let me take a look. The eggs aren't cooking right. Wait for the oil to shimmer first.
+2026-12-06 05:08:13,demo/take-1206-050536,mic,1.61,Why aren't they cooking right?,llm,0.62,4.62,,6.26,7.39,11.34,The pan is too hot. Wait for the oil to shimmer before adding the eggs.
+2026-12-06 05:08:40,demo/take-1206-050536,mic,2.28,What's happening on my pan?,look,0.65,4.92,5.76,5.29,6.29,15.71,"Let me take a look. Is the oil shimmering? Yes, from what I can see."
