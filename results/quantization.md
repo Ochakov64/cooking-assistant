@@ -78,3 +78,43 @@ start. The table gives medians, with the range in brackets.
   Generation speed decides the time, and on the GPU it is slightly slower than on the CPU.
 - **Not included yet:** voice-activity detection waiting for silence, text-to-speech, and the camera for questions
   that need it.
+
+## Vision: VisionPsy2-850M, our own versions (2026-12-06)
+
+`quantization/quantize_vlm.sh` starts from the original weights (BF16 safetensors, `qvac/VisionPsy2-850M` revision
+b7281d8, checked against Hugging Face's SHA-256), converts them with llama.cpp b11913's converter (the version on the
+board) and quantizes the language model with `llama-quantize`. The whole run took 43 s on the Mac.
+
+| File | Size | Tensors |
+|---|---|---|
+| Language model, BF16 (full precision) | 1517 MB | 187 BF16, 133 F32 |
+| Language model, Q8_0 | 812 MB | 187 Q8_0, 133 F32 |
+| Language model, Q4_K_M | 529 MB | 162 Q4_K, 25 Q6_K, 133 F32 |
+| Language model, Q4_0 (`--pure`) | 436 MB | 187 Q4_0, 133 F32 |
+| Image encoder, F16 | 205 MB | 52 F16, 102 F32 |
+| Image encoder, Q8_0 | 116 MB | 50 Q8_0, 104 F32 |
+
+**Against the downloaded 8-bit files** (`qvac/VisionPsy2-850M-GGUF`), which the assistant used until now:
+- Language model: 308 of 320 tensors are byte-identical. In the other 12, every quantized weight decodes to the same
+  value; 20 of the 176 values in 11 `ssm_a` tensors differ in the last bit (at most 1e-7 relative).
+- Image encoder: 152 of 154 tensors are identical; the patch embedding is F32 in ours, F16 in theirs.
+
+**Answers** (Mac, Metal, same server settings as the board; greedy decoding). The 8 test questions
+(`data/vlm_smoke`) and one-sentence descriptions of 7 frames from the board's camera, with the assistant's describe
+prompt. Raw answers: [logs/vlm-own-compare.json](logs/vlm-own-compare.json).
+
+| Version (language model + image encoder) | Right (8 questions) | Same answer as full precision: questions | Same description as full precision (7 frames) |
+|---|---|---|---|
+| BF16 + F16 | 8/8 | 8/8 | 7/7 |
+| Q8_0 + Q8_0, ours | 8/8 | 7/8 | 5/7 |
+| Q8_0 + Q8_0, downloaded | 8/8 | 7/8 | 5/7 |
+| Q4_K_M + Q8_0 | 8/8 | 7/8 | 0/7 |
+| Q4_0 + Q8_0 | 8/8 | 5/8 | 0/7 |
+
+- "Same answer" is the exact text. The question answers that differ from full precision: Q8_0 "No, they are not
+  burnt black." for "No"; Q4_K_M "asparagus" for "Asparagus"; Q4_0 "No, they are not burnt black; they are golden
+  brown." for "No", "Brown and white." for "brown", "Pasta" for "pasta".
+- Ours and the downloaded 8-bit gave the same text for all 15 inputs.
+- The whole egg in its shell in the pan (`crop.jpg`): BF16, both Q8_0 and Q4_K_M said "light brown"; Q4_0 said "a
+  smooth yellow color".
+- Speed and memory on the board: not measured yet.

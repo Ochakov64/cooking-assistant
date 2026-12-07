@@ -1,0 +1,267 @@
+{
+ "own BF16 + F16 encoder": {
+  "questions": [
+   {
+    "q": "Is the water in the pot boiling?",
+    "answer": "Yes",
+    "ok": true
+   },
+   {
+    "q": "What vegetable is in the pot?",
+    "answer": "Asparagus",
+    "ok": true
+   },
+   {
+    "q": "What food is in the pan?",
+    "answer": "scrambled eggs",
+    "ok": true
+   },
+   {
+    "q": "Is the pan empty?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "Are these pancakes burnt black?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "What color are the pancakes?",
+    "answer": "brown",
+    "ok": true
+   },
+   {
+    "q": "What food is being cooked?",
+    "answer": "pasta",
+    "ok": true
+   },
+   {
+    "q": "Is the water boiling?",
+    "answer": "Yes",
+    "ok": true
+   }
+  ],
+  "frames": {
+   "frame.jpg": "There is no pan or stove in this image; it shows a close-up view of horizontal slats with light and dark patterns.",
+   "frame2.jpg": "The pan contains a brown and dark residue with a circular shape, likely from burnt food.",
+   "frame3.jpg": "The surface of the stove is dirty and reflective, with no food visible; the pan or stove is empty.",
+   "frame4.jpg": "An egg, brown in color and oval in shape, sits inside the brown pan on the stove.",
+   "crop.jpg": "An egg, light brown in color and oval in shape, sits centrally in the brown pan.",
+   "frame-vp.jpg": "The food, which is yellow and irregularly shaped, is in a white bowl on the stove.",
+   "bowls.jpg": "The food, with bright yellow egg yolk and scrambled white, is shaped like a bright yellow mound and a scrambled egg pattern on the white bowl."
+  }
+ },
+ "own Q8_0": {
+  "questions": [
+   {
+    "q": "Is the water in the pot boiling?",
+    "answer": "Yes",
+    "ok": true
+   },
+   {
+    "q": "What vegetable is in the pot?",
+    "answer": "Asparagus",
+    "ok": true
+   },
+   {
+    "q": "What food is in the pan?",
+    "answer": "scrambled eggs",
+    "ok": true
+   },
+   {
+    "q": "Is the pan empty?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "Are these pancakes burnt black?",
+    "answer": "No, they are not burnt black.",
+    "ok": true
+   },
+   {
+    "q": "What color are the pancakes?",
+    "answer": "brown",
+    "ok": true
+   },
+   {
+    "q": "What food is being cooked?",
+    "answer": "pasta",
+    "ok": true
+   },
+   {
+    "q": "Is the water boiling?",
+    "answer": "Yes",
+    "ok": true
+   }
+  ],
+  "frames": {
+   "frame.jpg": "There is no pan or stove in this image; it shows a close-up view of horizontal slats with light and dark patterns.",
+   "frame2.jpg": "The pan contains a brown and dark residue with a circular shape, likely from burnt food.",
+   "frame3.jpg": "The food is not present on the stove in this image.",
+   "frame4.jpg": "An egg, brown in color and oval in shape, sits inside the brown pan on the stove.",
+   "crop.jpg": "An egg, light brown in color and oval in shape, sits centrally in the brown pan.",
+   "frame-vp.jpg": "The food, which is yellow and irregularly shaped, is in a white bowl on the stove.",
+   "bowls.jpg": "The food, with bright yellow egg yolk and a scrambled white egg, is on the black stovetop."
+  }
+ },
+ "downloaded Q8_0": {
+  "questions": [
+   {
+    "q": "Is the water in the pot boiling?",
+    "answer": "Yes",
+    "ok": true
+   },
+   {
+    "q": "What vegetable is in the pot?",
+    "answer": "Asparagus",
+    "ok": true
+   },
+   {
+    "q": "What food is in the pan?",
+    "answer": "scrambled eggs",
+    "ok": true
+   },
+   {
+    "q": "Is the pan empty?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "Are these pancakes burnt black?",
+    "answer": "No, they are not burnt black.",
+    "ok": true
+   },
+   {
+    "q": "What color are the pancakes?",
+    "answer": "brown",
+    "ok": true
+   },
+   {
+    "q": "What food is being cooked?",
+    "answer": "pasta",
+    "ok": true
+   },
+   {
+    "q": "Is the water boiling?",
+    "answer": "Yes",
+    "ok": true
+   }
+  ],
+  "frames": {
+   "frame.jpg": "There is no pan or stove in this image; it shows a close-up view of horizontal slats with light and dark patterns.",
+   "frame2.jpg": "The pan contains a brown and dark residue with a circular shape, likely from burnt food.",
+   "frame3.jpg": "The food is not present on the stove in this image.",
+   "frame4.jpg": "An egg, brown in color and oval in shape, sits inside the brown pan on the stove.",
+   "crop.jpg": "An egg, light brown in color and oval in shape, sits centrally in the brown pan.",
+   "frame-vp.jpg": "The food, which is yellow and irregularly shaped, is in a white bowl on the stove.",
+   "bowls.jpg": "The food, with bright yellow egg yolk and a scrambled white egg, is on the black stovetop."
+  }
+ },
+ "own Q4_K_M": {
+  "questions": [
+   {
+    "q": "Is the water in the pot boiling?",
+    "answer": "Yes",
+    "ok": true
+   },
+   {
+    "q": "What vegetable is in the pot?",
+    "answer": "asparagus",
+    "ok": true
+   },
+   {
+    "q": "What food is in the pan?",
+    "answer": "scrambled eggs",
+    "ok": true
+   },
+   {
+    "q": "Is the pan empty?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "Are these pancakes burnt black?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "What color are the pancakes?",
+    "answer": "brown",
+    "ok": true
+   },
+   {
+    "q": "What food is being cooked?",
+    "answer": "pasta",
+    "ok": true
+   },
+   {
+    "q": "Is the water boiling?",
+    "answer": "Yes",
+    "ok": true
+   }
+  ],
+  "frames": {
+   "frame.jpg": "There is no pan or stove in this image; it shows a close-up view of horizontal slats with light and dark tones.",
+   "frame2.jpg": "An orange pan with dark brown and black residue sits on the black stovetop, showing signs of burnt food.",
+   "frame3.jpg": "There is no pan or food visible on the stove in this image.",
+   "frame4.jpg": "An egg, brown in color and oval in shape, is sitting inside the pan on the stove.",
+   "crop.jpg": "An egg, light brown and oval-shaped, is sitting in the center of a brown pan with dark residue on the inside.",
+   "frame-vp.jpg": "The food, which is an egg with yellow yolk and white, is in a white bowl on the black stove.",
+   "bowls.jpg": "The food, with bright yellow egg yolk and a scrambled egg with browned spots, is on the black stovetop."
+  }
+ },
+ "own Q4_0": {
+  "questions": [
+   {
+    "q": "Is the water in the pot boiling?",
+    "answer": "Yes",
+    "ok": true
+   },
+   {
+    "q": "What vegetable is in the pot?",
+    "answer": "Asparagus",
+    "ok": true
+   },
+   {
+    "q": "What food is in the pan?",
+    "answer": "scrambled eggs",
+    "ok": true
+   },
+   {
+    "q": "Is the pan empty?",
+    "answer": "No",
+    "ok": true
+   },
+   {
+    "q": "Are these pancakes burnt black?",
+    "answer": "No, they are not burnt black; they are golden brown.",
+    "ok": true
+   },
+   {
+    "q": "What color are the pancakes?",
+    "answer": "Brown and white.",
+    "ok": true
+   },
+   {
+    "q": "What food is being cooked?",
+    "answer": "Pasta",
+    "ok": true
+   },
+   {
+    "q": "Is the water boiling?",
+    "answer": "Yes",
+    "ok": true
+   }
+  ],
+  "frames": {
+   "frame.jpg": "There is no pan or stove in this image; it shows a close-up view of horizontal slats, likely part of an air conditioning unit or similar structure.",
+   "frame2.jpg": "The pan contains a burnt, brownish residue with irregular dark patches and a circular shape, indicating food that has been cooked to high heat.",
+   "frame3.jpg": "The food is not visible here, as the stove surface is dirty and reflective, obscuring any food or cooking activity.",
+   "frame4.jpg": "A single brown egg is centered in the pan, with a smooth oval shape and light brown color.",
+   "crop.jpg": "An egg, with a smooth yellow color and oval shape, is sitting in the center of the brown pan.",
+   "frame-vp.jpg": "The food, which is an egg with bright yellow yolk and white, is in a white bowl on the black stove.",
+   "bowls.jpg": "The food, with bright yellow egg yolk and a scrambled white egg, is shaped like rounded blobs and crumbled pieces on the black stovetop."
+  }
+ }
+}
