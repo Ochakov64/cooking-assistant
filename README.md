@@ -305,3 +305,7 @@ that change from full precision does.
 | `data/voice/` | The spoken test session (`utterances.tsv` + WAVs in six voices) |
 | `results/` | Measurements and logs |
 | `docs/` | The block diagram |
+
+## Ai Notice
+-Claude (Anthropic) was used as an assistant for debugging my code, understanding open-source code, following coding conventions, and writing this README.
+
