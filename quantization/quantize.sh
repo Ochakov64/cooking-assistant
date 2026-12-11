@@ -19,7 +19,7 @@ llm() {  # llm <name> <type> [llama-quantize options]: Qwen3-4B BF16 -> Qwen3-4B
   mv "$out.part" "$out"
 }
 llm Q8_0 Q8_0            # 8-bit, one scale per 32 weights: the baseline
-llm Q4_K_M Q4_K_M        # 4-bit k-quant (a few sensitive tensors at 6-bit): best 4-bit quality on the CPU
+llm Q4_K_M Q4_K_M        # 4-bit k-quant 
 llm Q4_0 Q4_0 --pure     # plain 4-bit in every tensor: the fastest format on this CPU and the one the Adreno kernels use
 # Calibrated: the same Q4_0, rounded using an importance matrix of which weights matter most for cooking text. The
 # matrix comes from the full-precision model reading a cookbook (quantization/quality.sh), which needs more RAM than

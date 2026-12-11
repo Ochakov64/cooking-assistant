@@ -1,0 +1,6 @@
+2026-12-07 08:13:58 mac-VisionPsy2-Q8_0 random: accuracy 91.1%, precision 97.5%, recall 84.3%, F1 90.4%, said yes 43.2%, unclear 0
+2026-12-07 08:13:58 mac-VisionPsy2-Q8_0 popular: accuracy 88.2%, precision 91.5%, recall 84.3%, F1 87.7%, said yes 46.1%, unclear 0
+2026-12-07 08:13:58 mac-VisionPsy2-Q8_0 adversarial: accuracy 86.2%, precision 87.7%, recall 84.3%, F1 86.0%, said yes 48.0%, unclear 0
+2026-12-07 08:34:44 mac-SmolVLM2-500M-Q8_0 random: accuracy 86.7%, precision 85.1%, recall 89.0%, F1 87.0%, said yes 52.3%, unclear 0
+2026-12-07 08:34:44 mac-SmolVLM2-500M-Q8_0 popular: accuracy 80.4%, precision 75.9%, recall 89.0%, F1 82.0%, said yes 58.6%, unclear 0
+2026-12-07 08:34:44 mac-SmolVLM2-500M-Q8_0 adversarial: accuracy 75.1%, precision 69.6%, recall 89.0%, F1 78.1%, said yes 63.9%, unclear 0

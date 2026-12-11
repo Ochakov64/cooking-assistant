@@ -5,3 +5,5 @@ __pycache__/
 data/vlm_smoke/
 data/text/
 data/mmlu/
+data/pope/
+.DS_Store
